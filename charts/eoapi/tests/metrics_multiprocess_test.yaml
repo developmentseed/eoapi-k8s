@@ -58,12 +58,12 @@ tests:
     template: templates/services/vector/deployment.yaml
     asserts: *absent
 
-  - it: "raster stacapi backend: no metrics, so no multiprocess dir"
+  - it: "raster stacapi backend: workers share PROMETHEUS_MULTIPROC_DIR on an emptyDir"
     template: templates/services/raster/deployment.yaml
     set:
       raster.backend: stacapi
       raster.metrics.enabled: true
-    asserts: *absent
+    asserts: *present
 
   - it: "stac metrics.multiprocess false opts out"
     template: templates/services/stac/deployment.yaml
