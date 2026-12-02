@@ -255,6 +255,8 @@ The `pgstac-migrate` post-upgrade hook moves an existing 0.9.x database to the 0
 - Paging links issued before the upgrade return an error; clients restart from the first page.
 - If the upgrade fails or times out, run `SELECT pgstac.get_version();` before rolling back. If it reports 0.10.x, restore the backup rather than rolling back.
 
+For the full checklist (rehearsal, quiescing clients, verification, rollback by restore), see [Upgrading PgSTAC](pgstac-upgrade.md).
+
 ### ArgoCD Integration
 
 For ArgoCD deployments, See the [ArgoCD Integration Guide](argocd.md) for detailed configuration and best practices.

@@ -12,6 +12,7 @@
     "gcp-gke.md": { "title": "GCP GKE Setup", "slug": "gcp-gke" },
     "azure.md": { "title": "Azure AKS Setup", "slug": "azure" },
     "manage-data.md": { "title": "Data Management", "slug": "manage-data" },
+    "pgstac-upgrade.md": { "title": "Upgrading PgSTAC", "slug": "pgstac-upgrade" },
     "autoscaling.md": { "title": "Autoscaling & Monitoring", "slug": "autoscaling" },
     "observability.md": { "title": "Observability", "slug": "observability" },
     "stac-auth-proxy.md": { "title": "STAC Auth Proxy", "slug": "stac-auth-proxy" },
@@ -41,6 +42,7 @@
       "title": "Operations",
       "children": [
         { "title": "Data Management", "file": "manage-data.md" },
+        { "title": "Upgrading PgSTAC", "file": "pgstac-upgrade.md" },
         { "title": "Autoscaling & Monitoring", "file": "autoscaling.md" },
         { "title": "Observability", "file": "observability.md" }
       ]

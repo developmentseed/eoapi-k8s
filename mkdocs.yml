@@ -35,6 +35,7 @@ nav:
       - Azure AKS: azure.md
   - Operations:
       - Data Management: manage-data.md
+      - Upgrading PgSTAC: pgstac-upgrade.md
       - Autoscaling: autoscaling.md
       - Observability: observability.md
   - Authentication:
