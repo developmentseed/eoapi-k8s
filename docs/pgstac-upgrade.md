@@ -20,7 +20,11 @@ A PgSTAC upgrade changes the database schema and only goes forward: there is no 
 4. **Stop writers and readers.** Suspend ingestion and, if the bootstrap is enabled, the `queue-processor` and `maintenance` CronJobs. Scale every database client to 0. During a 0.9 to 0.10 rehearsal, DDL deadlocked with concurrent `search()` calls and in-flight reads failed at commit. Check `pg_stat_activity` for other sessions, first identifying expected ones (pgbouncer, monitoring exporters) by `usename` and `application_name`.
 5. **Run the migration** (below).
 6. **Reload queryables** (below).
-7. **Verify** before re-enabling writers: `get_version()` returns the target, item counts per collection match, the step 3 requests give the same results, and the API logs show no new 5xx other than old paging tokens. Paging tokens issued before the upgrade keep failing (HTTP 500 after 0.9 to 0.10): clients restart from the first page. `query_queue = 0` alone does not prove success: also check that `pgstac.query_queue_history` has no new rows with an error since the migration started, and that the migrate log has no "stale" partition-statistics error. A failed drain is logged but the migration still exits 0.
+7. **Verify** before re-enabling writers:
+    - `get_version()` returns the target, and item counts per collection match.
+    - The step 3 requests give the same results.
+    - The API logs show no new 5xx, apart from paging tokens issued before the upgrade (see [Upgrading from pgstac 0.9](configuration.md#upgrading-from-pgstac-09)).
+    - `pgstac.query_queue_history` has no new rows with an error since the migration started, and the migrate log has no "stale" partition-statistics error. `query_queue = 0` alone does not prove success: a failed drain is logged, but the migration still exits 0.
 8. **Roll back by restore.** Remove the migrate Job or revert the image pin first, so the migration cannot run again, then restore to the point recorded before step 5. Writes since then are lost.
 
 ## Running the migration with the chart
