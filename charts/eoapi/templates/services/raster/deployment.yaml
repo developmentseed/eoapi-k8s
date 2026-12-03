@@ -114,7 +114,7 @@ spec:
           - name: {{ ternary "TITILER_STACAPI_API_METRICS_ENABLED" "TITILER_PGSTAC_API_METRICS_ENABLED" $stacapi }}
             value: "true"
           {{- end }}
-          {{- $mp := dict "service" "raster" "root" . "enabled" (and .Values.raster.metrics.enabled (not $stacapi)) }}
+          {{- $mp := dict "service" "raster" "root" . "enabled" .Values.raster.metrics.enabled }}
           {{- include "eoapi.metricsMultiproc" (set $mp "part" "env") | nindent 10 }}
         envFrom:
           - configMapRef:
