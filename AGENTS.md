@@ -212,6 +212,7 @@ Read the linked doc *before* making changes in that area — not after.
 | ArgoCD sync waves / hooks | `docs/argocd.md` |
 | Autoscaling / HPA | `docs/autoscaling.md` |
 | Database setup | `docs/configuration.md` |
+| PgSTAC upgrades | `docs/pgstac-upgrade.md` |
 | Cloud-specific (EKS/GKE/Azure) | `docs/aws-eks.md`, `docs/gcp-gke.md`, `docs/azure.md` |
 | CLI commands | `scripts/README.md` |
 | Profiles (when to use which) | `charts/eoapi/profiles/README.md` |
