@@ -218,6 +218,7 @@ Read the linked doc *before* making changes in that area — not after.
 | CLI commands | `scripts/README.md` |
 | Profiles (when to use which) | `charts/eoapi/profiles/README.md` |
 | OIDC auth proxy | `docs/stac-auth-proxy.md` |
+| Private API (Traefik ForwardAuth) | `docs/private-api.md` |
 | Release process | `docs/release.md` |
 | Observability stack | `docs/observability.md` |
 | Contribution guidelines + AI use policy | `CONTRIBUTING.md` |

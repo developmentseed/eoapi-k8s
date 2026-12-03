@@ -14,11 +14,13 @@ external_links:
 
 STAC Auth Proxy integration allows the STAC service to be accessible only through an authenticated proxy while other eoAPI services remain externally available.
 
+To require a token on every eoAPI route instead, see [Private API with ForwardAuth](./private-api.md). To combine both, see [Behind the ForwardAuth gate](#behind-the-forwardauth-gate).
+
 ## Deployment
 
 ### 1. Configure eoAPI-K8S
 
-Disable external STAC ingress and configure root path:
+Keep the STAC ingress enabled: with the proxy enabled, the chart routes `/stac` to the proxy instead of the STAC service.
 
 ```yaml
 # values.yaml for eoapi-k8s
@@ -26,7 +28,7 @@ stac:
   enabled: true
   overrideRootPath: ""  # No --root-path argument (proxy handles prefix)
   ingress:
-    enabled: false  # Required: prevents unauthenticated direct access
+    enabled: true  # Default. false removes /stac from the Ingress
 
 # Other services remain externally accessible
 raster:
@@ -122,6 +124,49 @@ stac-auth-proxy:
 ```
 
 **Note**: All three components are required. `customFiltersFile` creates the ConfigMap, `extraVolumes` references it, `extraVolumeMounts` loads it into the container.
+
+## Behind the ForwardAuth gate
+
+[Private API with ForwardAuth](./private-api.md) requires a token from an allowed group on every route, but lets every member write once STAC transactions are enabled. To also require a write scope on `/stac`, add these values to the same release, next to the gate's `ingress` values, and upgrade:
+
+```yaml
+# values.yaml for eoapi-k8s, with the gate's ingress values
+stac:
+  settings:
+    envVars:
+      ENABLE_TRANSACTIONS_EXTENSIONS: "true"   # STAC writes are off by default
+stac-auth-proxy:
+  enabled: true
+  ingress:
+    enabled: false   # Default: the gated main Ingress routes /stac to the proxy
+  env:
+    UPSTREAM_URL: "http://eoapi-stac:8080"
+    OIDC_DISCOVERY_URL: "https://your-auth-provider.com/.well-known/openid-configuration"
+    # The same document by an in-cluster address; the proxy verifies tokens with it
+    OIDC_DISCOVERY_INTERNAL_URL: "http://your-idp.your-idp-namespace.svc.cluster.local/.well-known/openid-configuration"
+    ALLOWED_JWT_AUDIENCES: "your-api-audience"   # oauth2-proxy's client-id
+    DEFAULT_PUBLIC: "true"
+    # Every write operation needs the eoapi:write scope.
+    PRIVATE_ENDPOINTS: |
+      {
+        "^/collections$": [["POST", "eoapi:write"]],
+        "^/collections/([^/]+)$": [["PUT", "eoapi:write"], ["PATCH", "eoapi:write"], ["DELETE", "eoapi:write"]],
+        "^/collections/([^/]+)/items$": [["POST", "eoapi:write"]],
+        "^/collections/([^/]+)/items/([^/]+)$": [["PUT", "eoapi:write"], ["PATCH", "eoapi:write"], ["DELETE", "eoapi:write"]],
+        "^/collections/([^/]+)/bulk_items$": [["POST", "eoapi:write"]]
+      }
+```
+
+The gate still answers first on every route; the proxy then checks the token again and the scope for each write. Settings that must hold across the two layers:
+
+- `ALLOWED_JWT_AUDIENCES` equals oauth2-proxy's `client-id`. Without it, every `/stac` request that carries a token gets 401.
+- Both discovery URLs report the same `issuer` as oauth2-proxy's `oidc-issuer-url`.
+- `stac.ingress.enabled` stays `true` (the default): `false` removes `/stac` from the Ingress.
+- Your IdP issues the write scope only to writers, for example a Keycloak client scope with a realm-role scope mapping. Only clients that may write should get tokens with both your API audience and the write scope.
+
+A write without the scope gets 403 with `WWW-Authenticate: Bearer scope="eoapi:write"`. Reads stay open to every token the gate admits.
+
+**Note:** Tested with eoapi-k8s 0.18.1, STAC Auth Proxy v1.4.0 and Keycloak 26.8, behind the gate. Not tested with the gate's CORS middleware or with custom filters.
 
 ## Root Path Behavior
 
