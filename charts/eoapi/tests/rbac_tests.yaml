@@ -9,8 +9,6 @@ tests:
     set:
       apiServices:
         - stac
-      knative:
-        enabled: false
     asserts:
       - hasDocuments:
           count: 2
@@ -23,33 +21,6 @@ tests:
           path: kind
           value: RoleBinding
 
-  - it: creates ClusterRole resources when knative is enabled
-    template: templates/core/rbac.yaml
-    set:
-      apiServices:
-        - stac
-      knative:
-        enabled: true
-    asserts:
-      - hasDocuments:
-          count: 4
-      - documentIndex: 0
-        equal:
-          path: kind
-          value: Role
-      - documentIndex: 1
-        equal:
-          path: kind
-          value: ClusterRole
-      - documentIndex: 2
-        equal:
-          path: kind
-          value: ClusterRoleBinding
-      - documentIndex: 3
-        equal:
-          path: kind
-          value: RoleBinding
-
   - it: skips all RBAC resources when rbac.create is false
     template: templates/core/rbac.yaml
     set:
@@ -57,8 +28,6 @@ tests:
         create: false
       apiServices:
         - stac
-      knative:
-        enabled: true
     asserts:
       - hasDocuments:
           count: 0

@@ -1,0 +1,126 @@
+# Values for the eoAPI test stack (see Chart.yaml). Each top-level key is passed
+# to that subchart; the blocks also work as values for standalone releases.
+# fullnameOverride keeps service names independent of the release name.
+
+prometheus:
+  alertmanager:
+    enabled: false
+  prometheus-pushgateway:
+    enabled: false
+  kube-state-metrics:
+    enabled: true
+  prometheus-node-exporter:
+    enabled: true
+  server:
+    fullnameOverride: prometheus-server
+    service:
+      type: ClusterIP
+    resources:
+      limits:
+        cpu: "500m"
+        memory: "1Gi"
+      requests:
+        cpu: "100m"
+        memory: "256Mi"
+  # Scrapes the stac-auth-proxy pod directly by pod label (path is prefixed with
+  # stac-auth-proxy.env.ROOT_PATH; port 8000 is the subchart's containerPort).
+  # Clusters running the Prometheus Operator can use the chart's ServiceMonitor instead.
+  extraScrapeConfigs: |
+    - job_name: stac-auth-proxy
+      metrics_path: /stac/_mgmt/metrics
+      kubernetes_sd_configs:
+        - role: pod
+      relabel_configs:
+        - source_labels: [__meta_kubernetes_pod_label_app_kubernetes_io_name]
+          action: keep
+          regex: stac-auth-proxy
+        - source_labels: [__meta_kubernetes_pod_container_port_number]
+          action: keep
+          regex: "8000"
+
+# Only needed for `autoscaling.type: requestRate|both`. rules.custom[].name.as
+# must match the HPA metric name nginx_ingress_controller_requests_rate_<service>_eoapi.
+prometheus-adapter:
+  fullnameOverride: prometheus-adapter
+  prometheus:
+    # Prometheus from this chart, same namespace
+    url: http://prometheus-server
+    port: 80
+    path: ""
+  rules:
+    default: false
+    # Custom metrics for eoapi service autoscaling
+    # Each service gets its own request rate metric for HPA scaling
+    custom:
+      # Vector service request rate metric
+      - seriesQuery: '{__name__=~"^nginx_ingress_controller_requests$",namespace!=""}'
+        seriesFilters: []
+        resources:
+          template: <<.Resource>>
+        name:
+          matches: ""
+          as: "nginx_ingress_controller_requests_rate_vector_eoapi"
+        metricsQuery: round(sum(rate(<<.Series>>{service="vector",path=~"/vector.*",<<.LabelMatchers>>}[5m])) by (<<.GroupBy>>), 0.001)
+
+      # Raster service request rate metric
+      - seriesQuery: '{__name__=~"^nginx_ingress_controller_requests$",namespace!=""}'
+        seriesFilters: []
+        resources:
+          template: <<.Resource>>
+        name:
+          matches: ""
+          as: "nginx_ingress_controller_requests_rate_raster_eoapi"
+        metricsQuery: round(sum(rate(<<.Series>>{service="raster",path=~"/raster.*",<<.LabelMatchers>>}[5m])) by (<<.GroupBy>>), 0.001)
+
+      # STAC service request rate metric
+      - seriesQuery: '{__name__=~"^nginx_ingress_controller_requests$",namespace!=""}'
+        seriesFilters: []
+        resources:
+          template: <<.Resource>>
+        name:
+          matches: ""
+          as: "nginx_ingress_controller_requests_rate_stac_eoapi"
+        metricsQuery: round(sum(rate(<<.Series>>{service="stac",path=~"/stac.*",<<.LabelMatchers>>}[5m])) by (<<.GroupBy>>), 0.001)
+
+      # Multidim service request rate metric
+      - seriesQuery: '{__name__=~"^nginx_ingress_controller_requests$",namespace!=""}'
+        seriesFilters: []
+        resources:
+          template: <<.Resource>>
+        name:
+          matches: ""
+          as: "nginx_ingress_controller_requests_rate_multidim_eoapi"
+        metricsQuery: round(sum(rate(<<.Series>>{service="multidim",path=~"/multidim.*",<<.LabelMatchers>>}[5m])) by (<<.GroupBy>>), 0.001)
+
+# Picks up the eoAPI dashboards (observability.dashboards.enabled=true) via the sidecar.
+grafana:
+  fullnameOverride: grafana
+  persistence:
+    enabled: false
+  initChownData:
+    enabled: false
+  service:
+    type: ClusterIP
+  resources:
+    limits:
+      cpu: "100m"
+      memory: "512Mi"
+    requests:
+      cpu: "50m"
+      memory: "100Mi"
+  sidecar:
+    dashboards:
+      enabled: true
+      label: grafana_dashboard
+      labelValue: "1"
+  datasources:
+    datasources.yaml:
+      apiVersion: 1
+      datasources:
+        - name: Prometheus
+          type: prometheus
+          # prometheus-server from this chart, same namespace
+          uid: prometheus  # dashboards reference this uid (kube-prometheus-stack default)
+          url: http://prometheus-server
+          access: proxy
+          isDefault: true

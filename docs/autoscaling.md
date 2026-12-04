@@ -10,21 +10,14 @@ external_links:
 
 # Autoscaling
 
-Horizontal Pod Autoscaler (HPA) configuration for eoAPI services. Autoscaling requires monitoring components to be enabled in the main chart.
+Horizontal Pod Autoscaler (HPA) configuration for eoAPI services. The chart creates the HPAs; the metrics they read come from components installed in the cluster alongside eoAPI.
 
 ## Prerequisites
 
-Enable monitoring in your main eoapi installation:
+- **CPU scaling** (`type: "cpu"`): [metrics-server](https://github.com/kubernetes-sigs/metrics-server). Most managed clusters and k3s ship it; on minikube run `minikube addons enable metrics-server`.
+- **Request-rate scaling** (`requestRate`, `both`): Prometheus scraping ingress-nginx, plus [prometheus-adapter](https://github.com/kubernetes-sigs/prometheus-adapter) with the eoAPI rules. Use the `prometheus-adapter` block in [`scripts/stack/values.yaml`](../scripts/stack/values.yaml) as the adapter's values (set `prometheus.url` to your Prometheus).
 
-```yaml
-monitoring:
-  prometheus:
-    enabled: true
-  prometheusAdapter:
-    enabled: true  # Required for request-rate scaling
-  metricsServer:
-    enabled: true   # Required for CPU scaling
-```
+See [Observability](observability.md#installing-the-stack-alongside-eoapi) for installing Prometheus.
 
 > **With Traefik, use `type: "cpu"`.** Request-rate scaling (`requestRate`, the chart default, and
 > `both`) reads ingress-nginx's request metrics. With `ingress.className: "traefik"` the chart refuses
@@ -291,30 +284,9 @@ targets:
 
 ## Custom Metrics Configuration
 
-When using request rate scaling, the prometheus-adapter needs to be configured to expose custom metrics. Enable the adapter under `monitoring.prometheusAdapter`; configure the subchart under top-level `prometheus-adapter`:
+When using request rate scaling, prometheus-adapter must expose a custom metric per service. The `prometheus-adapter` block in [`scripts/stack/values.yaml`](../scripts/stack/values.yaml) has the rules.
 
-```yaml
-# In your main eoapi values file
-ingress:
-  host: your-domain.com
-
-# Install prometheus-adapter (Helm dependency condition)
-monitoring:
-  prometheusAdapter:
-    enabled: true
-
-# Values passed to the prometheus-adapter subchart
-prometheus-adapter:
-  resources:
-    limits:
-      cpu: 250m
-      memory: 256Mi
-    requests:
-      cpu: 100m
-      memory: 128Mi
-```
-
-Per-service request-rate metric names are derived from `eoapi.hpaRequestRateMetricName` and must match `prometheus-adapter.rules.custom[].name.as` (for example `nginx_ingress_controller_requests_rate_stac_eoapi`).
+Per-service request-rate metric names are derived from `eoapi.hpaRequestRateMetricName` and must match the adapter's `rules.custom[].name.as` (for example `nginx_ingress_controller_requests_rate_stac_eoapi`).
 
 ## Service-Specific Examples
 
@@ -461,7 +433,7 @@ If HPA shows "unknown" for custom metrics:
 3. Verify metrics are available in Prometheus:
    ```bash
    # Port forward to access Prometheus
-   kubectl port-forward service/eoapi-prometheus-server 9090:80 -n eoapi
+   kubectl port-forward service/prometheus-server 9090:80 -n eoapi
    # Then check metrics at http://localhost:9090
    ```
 
@@ -508,17 +480,9 @@ If pods aren't scaling:
 
 ### Install or Upgrade Autoscaling Changes to `eoapi` Chart
 
-When enabling autoscaling, ensure monitoring is also enabled:
+When enabling autoscaling, install the [prerequisites](#prerequisites) first:
 
 ```yaml
-# Enable monitoring first
-monitoring:
-  prometheus:
-    enabled: true
-  prometheusAdapter:
-    enabled: true
-
-# Then enable autoscaling
 stac:
   autoscaling:
     enabled: true
