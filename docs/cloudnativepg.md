@@ -1,0 +1,196 @@
+---
+title: "CloudNativePG"
+description: "The eoAPI database on CloudNativePG, and migrating from the Crunchy PostgreSQL Operator"
+external_links:
+  - name: "eoapi-k8s Repository"
+    url: "https://github.com/developmentseed/eoapi-k8s"
+  - name: "CloudNativePG"
+    url: "https://cloudnative-pg.io"
+---
+
+# CloudNativePG
+
+With `postgresql.type: cloudnativepg` the chart creates its database with [CloudNativePG](https://cloudnative-pg.io) (CNPG), a CNCF project with an Apache-2.0 operator, Helm chart and container images. The Crunchy PostgreSQL Operator (PGO) is deprecated: its default images are under Crunchy's [Developer Program terms](https://www.crunchydata.com/developers/terms-of-use).
+
+## Install
+
+Install the operator once per Kubernetes cluster, then eoAPI:
+
+```bash
+helm upgrade --install cnpg cloudnative-pg \
+  --repo https://cloudnative-pg.github.io/charts \
+  --namespace cnpg-system --create-namespace --wait
+
+helm upgrade --install eoapi eoapi/eoapi -n eoapi --create-namespace \
+  --set postgresql.type=cloudnativepg
+```
+
+The chart creates a CloudNativePG `Cluster` named `<release>-db`. On first start it creates the `eoapi` database, owned by the `eoapi` user, with the extensions and pgstac roles pgstac needs. eoAPI reads its credentials from the `<release>-db-app` secret that the operator creates.
+
+Size the cluster under `cloudnativepg` (see [Configuration Options](configuration.md#cloudnativepg-cluster-recommended)):
+
+```yaml
+cloudnativepg:
+  instances: 2          # a primary and a replica
+  storage:
+    size: 50Gi
+    storageClass: gp3
+  resources:
+    requests:
+      memory: 4Gi
+  parameters:
+    max_connections: "200"
+```
+
+For backups, see the [CloudNativePG docs](https://cloudnative-pg.io/documentation/current/backup/).
+
+If you enable the notifier, point it at the same secret: `eoapi-notifier.config.sources[0].config.connection.existingSecret.name: <release>-db-app`.
+
+## Upgrading an existing install
+
+`postgresql.type` has no default, so an upgrade that doesn't set it fails with `postgresql.type is required`. That gives you the choice: keep the Crunchy operator for now, or migrate.
+
+## Keeping the Crunchy operator (PGO)
+
+To stay on PGO for now, set:
+
+```yaml
+postgresql:
+  type: postgrescluster
+postgrescluster:
+  enabled: true
+```
+
+The install notes then show a deprecation warning. PGO support will be removed in a future release.
+
+## Migrating from the Crunchy operator (PGO)
+
+The migration copies the `pgstac` schema into a new CloudNativePG cluster, using `pg_dump` and [`pgstac_restore`](https://github.com/stac-utils/pgstac/blob/v0.9.12/docs/src/pgstac.md#restoring-with-pgstac_restore). Don't use CloudNativePG's built-in import: it runs `pg_restore`, which fails on pgstac dumps.
+
+Plan a maintenance window. From step 4 until step 5 finishes, eoAPI serves the new, empty database, and writes made in that time are lost.
+
+The PGO database stays untouched until step 7.
+
+```bash
+RELEASE=eoapi
+NAMESPACE=eoapi
+```
+
+### 1. Install the CloudNativePG operator
+
+See [Install](#install).
+
+### 2. Keep the PGO cluster
+
+Upgrading without `postgresql.type: postgrescluster` makes Helm delete the PostgresCluster, and PGO deletes its volumes with it. `helm upgrade` refuses to do that until the PostgresCluster is marked to be kept:
+
+```bash
+kubectl annotate postgrescluster "$RELEASE" -n "$NAMESPACE" helm.sh/resource-policy=keep
+```
+
+> **ArgoCD:** the chart can't check for the PostgresCluster when ArgoCD renders it. Before switching, annotate the PostgresCluster with `argocd.argoproj.io/sync-options: Delete=false` (or turn off pruning for the sync).
+
+### 3. Update your values
+
+- Set `postgresql.type: cloudnativepg` and remove `postgrescluster.enabled: true`.
+- Move your sizing from `postgrescluster` to `cloudnativepg`:
+
+  | `postgrescluster` | `cloudnativepg` |
+  |:------------------|:----------------|
+  | `instances[0].replicas` | `instances` |
+  | `instances[0].dataVolumeClaimSpec.resources.requests.storage` | `storage.size` |
+  | `instances[0].dataVolumeClaimSpec.storageClassName` | `storage.storageClass` |
+  | `instances[0].resources` | `resources` |
+  | `patroni.dynamicConfiguration.postgresql.parameters` | `parameters` |
+
+- If you use the notifier, change its secret from `<release>-pguser-eoapi` to `<release>-db-app`.
+
+### 4. Upgrade eoAPI
+
+Stop writes to the catalog, then upgrade:
+
+```bash
+helm upgrade "$RELEASE" eoapi/eoapi -n "$NAMESPACE" -f values.yaml
+kubectl wait cluster.postgresql.cnpg.io "$RELEASE-db" -n "$NAMESPACE" --for=condition=Ready --timeout=10m
+```
+
+### 5. Copy the data
+
+`pgstac_restore` installs a temporary event trigger, so it needs a superuser. Turn on superuser access for the copy:
+
+```bash
+kubectl patch cluster.postgresql.cnpg.io "$RELEASE-db" -n "$NAMESPACE" --type merge \
+  -p '{"spec":{"enableSuperuserAccess":true}}'
+```
+
+Then run the copy in a pod. It uses the same pypgstac image as the chart's pgstac jobs:
+
+```bash
+kubectl apply -n "$NAMESPACE" -f - <<EOF
+apiVersion: v1
+kind: Pod
+metadata:
+  name: pgstac-copy
+spec:
+  restartPolicy: Never
+  containers:
+    - name: pgstac-copy
+      image: ghcr.io/stac-utils/pgstac-pypgstac:v0.10.2
+      command: ["/bin/sh", "-c"]
+      args:
+        - |
+          set -e
+          PGHOST=\$SRC_HOST PGPORT=\$SRC_PORT PGUSER=\$SRC_USER PGPASSWORD=\$SRC_PASSWORD \\
+            pg_dump -Fc --schema=pgstac -f /tmp/pgstac.dump eoapi
+          psql -v ON_ERROR_STOP=1 -c "DROP SCHEMA IF EXISTS pgstac CASCADE"
+          pgstac_restore /tmp/pgstac.dump
+          psql -v ON_ERROR_STOP=1 -c "ANALYZE"
+      env:
+        - {name: SRC_HOST, valueFrom: {secretKeyRef: {name: $RELEASE-pguser-postgres, key: host}}}
+        - {name: SRC_PORT, valueFrom: {secretKeyRef: {name: $RELEASE-pguser-postgres, key: port}}}
+        - {name: SRC_USER, valueFrom: {secretKeyRef: {name: $RELEASE-pguser-postgres, key: user}}}
+        - {name: SRC_PASSWORD, valueFrom: {secretKeyRef: {name: $RELEASE-pguser-postgres, key: password}}}
+        - {name: PGHOST, valueFrom: {secretKeyRef: {name: $RELEASE-db-superuser, key: host}}}
+        - {name: PGPORT, valueFrom: {secretKeyRef: {name: $RELEASE-db-superuser, key: port}}}
+        - {name: PGUSER, valueFrom: {secretKeyRef: {name: $RELEASE-db-superuser, key: username}}}
+        - {name: PGPASSWORD, valueFrom: {secretKeyRef: {name: $RELEASE-db-superuser, key: password}}}
+        - {name: PGDATABASE, value: eoapi}
+EOF
+kubectl wait pod/pgstac-copy -n "$NAMESPACE" --for=jsonpath='{.status.phase}'=Succeeded --timeout=1h
+kubectl logs pgstac-copy -n "$NAMESPACE"
+```
+
+The `DROP SCHEMA` removes the empty pgstac schema that the upgrade created. A `transaction_timeout` error in the log is expected: the image's PostgreSQL 17 tools set it and PostgreSQL 16 ignores it. If the pod fails, fix the cause and rerun it: it starts from a fresh dump each time.
+
+Then remove the pod and turn superuser access off again:
+
+```bash
+kubectl delete pod pgstac-copy -n "$NAMESPACE"
+kubectl patch cluster.postgresql.cnpg.io "$RELEASE-db" -n "$NAMESPACE" --type merge \
+  -p '{"spec":{"enableSuperuserAccess":false}}'
+```
+
+### 6. Restart and check
+
+The API services still hold connections to the dropped schema. Restart them (list the services you run):
+
+```bash
+kubectl rollout restart deployment -n "$NAMESPACE" "$RELEASE-stac" "$RELEASE-raster" "$RELEASE-vector"
+```
+
+Compare the catalog on both databases. Run this on the PGO primary (`kubectl exec -it <pod> -c database -- psql -d eoapi`) and on the CloudNativePG primary (`kubectl exec -it $RELEASE-db-1 -c postgres -- psql -d eoapi`):
+
+```sql
+SELECT pgstac.get_version(),
+  (SELECT count(*) FROM pgstac.collections) AS collections,
+  (SELECT count(*) FROM pgstac.items) AS items;
+```
+
+### 7. Remove PGO
+
+When you are satisfied, delete the old cluster (this deletes its volumes) and, if nothing else uses it, the operator:
+
+```bash
+kubectl delete postgrescluster "$RELEASE" -n "$NAMESPACE"
+helm uninstall pgo
+```

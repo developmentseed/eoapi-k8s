@@ -8,6 +8,7 @@
     "helm-install.md": { "title": "Helm Installation", "slug": "helm-install" },
     "configuration.md": { "title": "Configuration Options", "slug": "configuration" },
     "unified-ingress.md": { "title": "Unified Ingress", "slug": "unified-ingress" },
+    "cloudnativepg.md": { "title": "CloudNativePG", "slug": "cloudnativepg" },
     "aws-eks.md": { "title": "AWS EKS Setup", "slug": "aws-eks" },
     "gcp-gke.md": { "title": "GCP GKE Setup", "slug": "gcp-gke" },
     "azure.md": { "title": "Azure AKS Setup", "slug": "azure" },
@@ -27,7 +28,8 @@
       "children": [
         { "title": "Helm Installation", "file": "helm-install.md" },
         { "title": "Configuration Options", "file": "configuration.md" },
-        { "title": "Unified Ingress", "file": "unified-ingress.md" }
+        { "title": "Unified Ingress", "file": "unified-ingress.md" },
+        { "title": "CloudNativePG", "file": "cloudnativepg.md" }
       ]
     },
     {

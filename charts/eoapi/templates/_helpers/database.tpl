@@ -2,7 +2,9 @@
 PostgreSQL environment variables based on the configured type
 */}}
 {{- define "eoapi.postgresqlEnv" -}}
-{{- if eq .Values.postgresql.type "postgrescluster" }}
+{{- if eq .Values.postgresql.type "cloudnativepg" }}
+  {{- include "eoapi.cloudnativepgSecrets" . }}
+{{- else if eq .Values.postgresql.type "postgrescluster" }}
   {{- include "eoapi.postgresclusterSecrets" . }}
 {{- else if eq .Values.postgresql.type "external-plaintext" }}
   {{- include "eoapi.externalPlaintextPgSecrets" . }}
@@ -18,6 +20,28 @@ Environment for pgstacBootstrap Jobs/CronJobs: PostgreSQL env plus settings.extr
 {{- include "eoapi.postgresqlEnv" . }}
 {{- with .Values.pgstacBootstrap.settings.extraEnv }}
 {{ toYaml . }}
+{{- end }}
+{{- end }}
+
+{{/*
+CloudNativePG cluster name
+*/}}
+{{- define "eoapi.cloudnativepgName" -}}
+{{- printf "%s-db" .Release.Name -}}
+{{- end }}
+
+{{/*
+CloudNativePG secrets: the operator creates the <cluster>-app secret for the database owner
+*/}}
+{{- define "eoapi.cloudnativepgSecrets" -}}
+{{- $secret := printf "%s-app" (include "eoapi.cloudnativepgName" .) }}
+{{- $keys := dict "PGUSER" "user" "PGPORT" "port" "PGHOST" "host" "PGPASSWORD" "password" "PGDATABASE" "dbname" "POSTGRES_USER" "user" "POSTGRES_PORT" "port" "POSTGRES_HOST" "host" "POSTGRES_HOST_READER" "host" "POSTGRES_HOST_WRITER" "host" "POSTGRES_PASS" "password" "POSTGRES_DBNAME" "dbname" "DATABASE_URL" "uri" }}
+{{- range $env, $key := $keys }}
+- name: {{ $env }}
+  valueFrom:
+    secretKeyRef:
+      name: {{ $secret }}
+      key: {{ $key }}
 {{- end }}
 {{- end }}
 
@@ -256,7 +280,14 @@ External PostgreSQL with secret credentials
 Validate PostgreSQL configuration
 */}}
 {{- define "eoapi.validatePostgresql" -}}
-{{- if eq .Values.postgresql.type "postgrescluster" }}
+{{- include "eoapi.validatePgoUpgrade" . }}
+{{- if not .Values.postgresql.type }}
+  {{- fail "postgresql.type is required. New installs: set it to 'cloudnativepg'. Existing installs on the Crunchy operator: set it to 'postgrescluster' and postgrescluster.enabled to true to keep your database (deprecated), or follow docs/cloudnativepg.md to migrate. Switching a Crunchy install to 'cloudnativepg' without migrating deletes its database." }}
+{{- else if eq .Values.postgresql.type "cloudnativepg" }}
+  {{- if .Values.postgrescluster.enabled }}
+    {{- fail "When postgresql.type is 'cloudnativepg', postgrescluster.enabled must be set to false. To keep the deprecated Crunchy operator, set postgresql.type to 'postgrescluster' (see docs/cloudnativepg.md)" }}
+  {{- end }}
+{{- else if eq .Values.postgresql.type "postgrescluster" }}
   {{- if not .Values.postgrescluster.enabled }}
     {{- fail "When postgresql.type is 'postgrescluster', postgrescluster.enabled must be true" }}
   {{- end }}
@@ -293,7 +324,24 @@ Validate PostgreSQL configuration
     {{- end }}
   {{- end }}
 {{- else }}
-  {{- fail "postgresql.type must be one of: 'postgrescluster', 'external-plaintext', 'external-secret'" }}
+  {{- fail "postgresql.type must be one of: 'cloudnativepg', 'postgrescluster', 'external-plaintext', 'external-secret'" }}
+{{- end }}
+{{- end }}
+
+{{/*
+Refuse an upgrade that would make Helm delete this release's PGO PostgresCluster
+(and with it, its data) unless it is annotated helm.sh/resource-policy=keep.
+lookup returns nothing under helm template and ArgoCD, so this only guards helm upgrade.
+lookup fails when the PostgresCluster CRD is missing, hence the Capabilities check.
+*/}}
+{{- define "eoapi.validatePgoUpgrade" -}}
+{{- $pgoApi := "postgres-operator.crunchydata.com/v1beta1/PostgresCluster" }}
+{{- if and .Release.IsUpgrade .Values.postgresql.type (ne .Values.postgresql.type "postgrescluster") (.Capabilities.APIVersions.Has $pgoApi) }}
+  {{- $name := .Values.postgrescluster.name | default .Release.Name }}
+  {{- $pgo := lookup "postgres-operator.crunchydata.com/v1beta1" "PostgresCluster" .Release.Namespace $name }}
+  {{- if and $pgo (ne (dig "metadata" "annotations" "helm.sh/resource-policy" "" $pgo) "keep") }}
+    {{- fail (printf "This release has a Crunchy PostgresCluster '%s'. Upgrading with postgresql.type '%s' would delete it and its data. Set postgresql.type to 'postgrescluster' and postgrescluster.enabled to true to keep it, or follow docs/cloudnativepg.md to migrate." $name .Values.postgresql.type) }}
+  {{- end }}
 {{- end }}
 {{- end }}
 

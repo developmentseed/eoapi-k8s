@@ -173,6 +173,17 @@
     },
     {
       "customType": "regex",
+      "description": "CloudNativePG operator chart used by scripts/deployment.sh --database cnpg",
+      "managerFilePatterns": ["/^scripts/deployment\\.sh$/"],
+      "matchStrings": [
+        "CNPG_CHART_VERSION=\"\\$\\{CNPG_CHART_VERSION:-(?<currentValue>\\d+\\.\\d+\\.\\d+)"
+      ],
+      "depNameTemplate": "cloudnative-pg",
+      "registryUrlTemplate": "https://cloudnative-pg.github.io/charts",
+      "datasourceTemplate": "helm"
+    },
+    {
+      "customType": "regex",
       "description": "Chart appVersion follows the stac-fastapi-pgstac image tag (ci.yml checks they match), so both move in one PR",
       "managerFilePatterns": ["/^charts/eoapi/Chart\\.yaml$/"],
       "matchStrings": ["\\nappVersion:\\s*[\"']?(?<currentValue>\\d+\\.\\d+\\.\\d+)[\"']?"],

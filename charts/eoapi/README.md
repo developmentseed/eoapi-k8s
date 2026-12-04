@@ -22,10 +22,10 @@ A Helm chart for deploying Earth Observation APIs with integrated STAC, raster, 
 # Add the eoAPI repository
 helm repo add eoapi https://devseed.com/eoapi-k8s/
 
-# Install the PostgreSQL operator (required)
-helm install --set disable_check_for_upgrades=true pgo \
-  oci://registry.developers.crunchydata.com/crunchydata/pgo \
-  --version 5.8.6
+# Install the CloudNativePG operator (required)
+helm upgrade --install cnpg cloudnative-pg \
+  --repo https://cloudnative-pg.github.io/charts \
+  --namespace cnpg-system --create-namespace --wait
 
 # Install eoAPI with core profile (stable services only)
 helm install eoapi eoapi/eoapi -f profiles/core.yaml
@@ -109,7 +109,7 @@ ingress:
 
 # Database options
 postgresql:
-  type: "postgrescluster"  # or "external-plaintext" or "external-secret"
+  type: "cloudnativepg"  # or "external-plaintext", "external-secret" or the deprecated "postgrescluster"
 
 # Load sample data
 pgstacBootstrap:
@@ -134,8 +134,10 @@ pgstacBootstrap:
 
 | Parameter | Description | Default |
 |-----------|-------------|---------|
-| `postgresql.type` | Database deployment type | `postgrescluster` |
-| `postgrescluster.enabled` | Enable PostgreSQL cluster. Must be set to `false` when using external databases | `true` |
+| `postgresql.type` | Database deployment type: `cloudnativepg`, `external-plaintext`, `external-secret` or the deprecated `postgrescluster`. Required | (none) |
+| `cloudnativepg.instances` | Number of PostgreSQL instances in the CloudNativePG cluster | `1` |
+| `cloudnativepg.storage.size` | Volume size of each instance | `10Gi` |
+| `postgrescluster.enabled` | Deprecated Crunchy operator cluster. Only with `postgresql.type: postgrescluster` | `false` |
 | `ingress.enabled` | Enable ingress | `true` |
 | `ingress.className` | Ingress controller class | `nginx` |
 | `browser.enabled` | Enable STAC Browser interface | `true` |
@@ -216,10 +218,14 @@ and `knative.jobs.init.securityContext` both default to
 
 ### Database Options
 
-1. Integrated PostgreSQL Operator:
+1. CloudNativePG cluster created by the chart (recommended, see [docs/cloudnativepg.md](https://github.com/developmentseed/eoapi-k8s/blob/main/docs/cloudnativepg.md)):
 ```yaml
 postgresql:
-  type: "postgrescluster"
+  type: "cloudnativepg"
+cloudnativepg:
+  instances: 2
+  storage:
+    size: 50Gi
 ```
 
 2. External Database:

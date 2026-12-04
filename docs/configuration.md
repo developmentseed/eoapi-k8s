@@ -31,16 +31,24 @@ Most fields have sensible defaults. Deployment git SHA is injected at chart publ
 
 ## Database Configuration
 
-### PostgreSQL Cluster (Default)
+`postgresql.type` has no default: set it to choose the database. The chart fails to render until it is set. This makes upgrades from the Crunchy operator stop instead of silently replacing the database.
 
-Using Crunchydata's PostgreSQL Operator (`postgresql.type: "postgrescluster"`):
+### CloudNativePG Cluster (Recommended)
+
+With `postgresql.type: "cloudnativepg"` the chart creates a [CloudNativePG](cloudnativepg.md) cluster. Install the CloudNativePG operator first.
 
 | **Values Key** | **Description** | **Default** | **Choices** |
 |:--------------|:----------------|:------------|:------------|
-| `postgrescluster.enabled` | Enable PostgreSQL cluster. Must be set to `false` when using external databases | true | true/false |
-| `postgrescluster.name` | Cluster name | Release name | any valid k8s name |
-| `postgrescluster.postgresVersion` | PostgreSQL version | 16 | supported versions |
-| `postgrescluster.postGISVersion` | PostGIS version | "3.4" | supported versions |
+| `cloudnativepg.image` | PostGIS image | `ghcr.io/cloudnative-pg/postgis:16-3.5` | CloudNativePG PostGIS images |
+| `cloudnativepg.instances` | Number of PostgreSQL instances (primary plus replicas) | 1 | 1 or more |
+| `cloudnativepg.storage` | `spec.storage` of the cluster, e.g. `size`, `storageClass` | `size: 10Gi` | |
+| `cloudnativepg.resources` | CPU and memory of each instance | `{}` | |
+| `cloudnativepg.parameters` | PostgreSQL parameters, e.g. `max_connections` | `{}` | |
+| `cloudnativepg.annotations` | Annotations on the cluster resource | `{}` | |
+
+### Crunchy PostgreSQL Operator (Deprecated)
+
+`postgresql.type: "postgrescluster"` with `postgrescluster.enabled: true` still creates a cluster with the Crunchy PostgreSQL Operator (PGO), configured under `postgrescluster`. It is deprecated: see [CloudNativePG](cloudnativepg.md#migrating-from-the-crunchy-operator-pgo) to migrate.
 
 ### External Database
 
@@ -77,7 +85,7 @@ postgresql:
     database: "eoapi"  # can also be in secret
 ```
 
-> **Shared external databases + autoscaling:** Setting `postgrescluster.enabled: false` removes the
+> **Shared external databases + autoscaling:** An external database removes the
 > chart's implicit per-deployment database sizing. If the external database is shared by multiple
 > eoAPI services and other services that use the same PostgreSQL, and you enable HPA, you **must**
 > set explicit `WEB_CONCURRENCY` and `DB_MAX_CONN_SIZE` caps or risk exhausting `max_connections`.

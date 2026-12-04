@@ -1,5 +1,7 @@
 suite: helm hooks are correctly applied
 set:
+  postgresql:
+    type: cloudnativepg
   pgstacBootstrap:
     enabled: true
     settings:
@@ -63,6 +65,9 @@ tests:
 
   - it: Pgstacbootstrap - eoap-superuser-initdb
     template: templates/database/pgstacbootstrap/eoap-superuser-initdb.yaml
+    set:
+      postgresql.type: postgrescluster
+      postgrescluster.enabled: true
     asserts:
       - isSubset:
           path: metadata.annotations

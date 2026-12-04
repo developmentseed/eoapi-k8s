@@ -48,7 +48,15 @@ You have disabled the ingress. To access the services, you need to:
 {{- end }}
 {{- end }}
 
-{{- if not .Values.postgrescluster.enabled }}
+{{- if eq .Values.postgresql.type "postgrescluster" }}
+
+WARNING: the Crunchy PostgreSQL Operator (postgresql.type=postgrescluster) is deprecated
+  and support will be removed in a future release. Its default images are under Crunchy's
+  Developer Program terms. Migrate to CloudNativePG:
+  https://github.com/developmentseed/eoapi-k8s/blob/main/docs/cloudnativepg.md
+{{- end }}
+
+{{- if hasPrefix "external" .Values.postgresql.type }}
 {{- $autoscaled := list }}
 {{- range $svc := (list "stac" "raster" "vector" "multidim") }}
   {{- $cfg := index $.Values $svc }}
@@ -59,7 +67,7 @@ You have disabled the ingress. To access the services, you need to:
 {{- if $autoscaled }}
 
 WARNING: external/shared PostgreSQL + autoscaling
-  postgrescluster.enabled=false (the chart is NOT sizing this database) and autoscaling is
+  postgresql.type={{ .Values.postgresql.type }} (the chart is NOT sizing this database) and autoscaling is
   enabled on: {{ join ", " $autoscaled }}.
 
   On a shared database the chart's default pool sizes can open hundreds of connections at the

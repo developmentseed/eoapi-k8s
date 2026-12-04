@@ -20,23 +20,16 @@ ingress:
 # POSTGRESQL RESOURCES
 ######################
 # Reduce PostgreSQL resources for local minikube development
-postgrescluster:
-  instances:
-    - name: "postgres"
-      replicas: 1
-      dataVolumeClaimSpec:
-        accessModes:
-          - "ReadWriteOnce"
-        resources:
-          requests:
-            storage: "1Gi"
-      resources:
-        requests:
-          cpu: "100m"
-          memory: "512Mi"
-        limits:
-          cpu: "500m"
-          memory: "1Gi"
+cloudnativepg:
+  storage:
+    size: 1Gi
+  resources:
+    requests:
+      cpu: "100m"
+      memory: "512Mi"
+    limits:
+      cpu: "500m"
+      memory: "1Gi"
 
 ######################
 # MONITORING
