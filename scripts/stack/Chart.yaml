@@ -1,0 +1,20 @@
+apiVersion: v2
+name: eoapi-test-stack
+description: >-
+  Cluster tools eoAPI integrates with, for local testing and CI (`eoapi-cli deployment run`).
+  Not part of the eoapi chart; an example of what to install alongside it.
+type: application
+version: 0.1.0
+dependencies:
+  - name: knative-operator
+    version: v1.24.0
+    repository: https://knative.github.io/operator
+  - name: prometheus
+    version: 31.0.2
+    repository: https://prometheus-community.github.io/helm-charts
+  - name: prometheus-adapter
+    version: 5.4.2
+    repository: https://prometheus-community.github.io/helm-charts
+  - name: grafana
+    version: 14.7.1
+    repository: https://grafana-community.github.io/helm-charts

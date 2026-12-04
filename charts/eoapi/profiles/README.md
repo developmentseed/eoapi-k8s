@@ -21,7 +21,7 @@ Profiles are pre-configured values files that override the default `values.yaml`
 **Excludes:**
 - Experimental features
 - Development tools
-- Monitoring stack
+- Grafana dashboards
 - STAC Browser UI
 - Autoscaling
 
@@ -34,29 +34,30 @@ Profiles are pre-configured values files that override the default `values.yaml`
 - All core services
 - High availability PostgreSQL (2 replicas)
 - Autoscaling for all API services
-- Complete monitoring stack (Prometheus)
-- Grafana dashboards for observability
+- Grafana dashboards ConfigMap
 - STAC Browser UI
-- Custom metrics for request-rate scaling
+
+**Requires in the cluster:** metrics-server, plus Prometheus and prometheus-adapter for request-rate scaling (see `docs/autoscaling.md`).
 
 **Configuration:**
 - Autoscaling enabled (CPU and request-rate based)
-- Persistent storage for metrics (30 days retention)
 - Production-optimized resource allocations
 - TLS enabled by default
 
 **Resources:** High resource allocations optimized for production workloads.
 
 ### Experimental Profile (`experimental.yaml`)
-**Use Case:** Development, testing, and evaluation of all eoAPI features.
+**Use Case:** Test fixture for `eoapi-cli` and CI. Not a supported user profile.
 
 **Includes:**
 - All core services
 - Multidimensional service
 - STAC Browser UI
 - Notification system (eoapi-notifier)
-- Knative integration for CloudEvents
-- Complete monitoring stack (Prometheus, Grafana)
+- CloudEvents sink (when Knative is installed)
+- Grafana dashboards ConfigMap
+
+`eoapi-cli deployment run` installs Prometheus, prometheus-adapter, Grafana and Knative from `scripts/stack/` before the chart.
 - Sample data loading
 - Debug modes enabled
 
@@ -72,7 +73,6 @@ Profiles are pre-configured values files that override the default `values.yaml`
 **Overrides:**
 - Traefik ingress configuration
 - Reduced PostgreSQL resources (1Gi storage, minimal CPU/memory)
-- Disabled metrics-server (k3s provides built-in)
 
 #### Minikube Profile (`local/minikube.yaml`)
 **Use Case:** Local development on Minikube.
@@ -82,7 +82,6 @@ Profiles are pre-configured values files that override the default `values.yaml`
 **Overrides:**
 - Nginx ingress configuration with regex support
 - Reduced PostgreSQL resources (1Gi storage, minimal CPU/memory)
-- Enabled metrics-server with `--kubelet-insecure-tls` for minikube kubelet certificates
 
 ## Usage
 

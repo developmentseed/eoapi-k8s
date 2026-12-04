@@ -47,6 +47,27 @@ values_include_local_profile() {
     return 1
 }
 
+# Install the cluster tools the experimental profile expects alongside the chart
+# (scripts/stack: Knative operator, Prometheus, prometheus-adapter, Grafana), then
+# Knative Serving/Eventing. Versions live in scripts/stack/Chart.yaml (Renovate).
+install_test_stack() {
+    local stack_dir="${PROJECT_ROOT}/scripts/stack"
+
+    log_info "Installing test stack..."
+    helm repo add knative https://knative.github.io/operator --force-update >/dev/null
+    helm repo add prometheus-community https://prometheus-community.github.io/helm-charts --force-update >/dev/null
+    helm repo add grafana-community https://grafana-community.github.io/helm-charts --force-update >/dev/null
+    helm dependency build "$stack_dir" || return 1
+    helm upgrade --install eoapi-stack "$stack_dir" -n "$NAMESPACE" --wait || return 1
+    kubectl apply -f "${stack_dir}/knative.yaml" || return 1
+
+    # The chart renders the CloudEvents sink only once these CRDs exist; its hooks need Knative Ready
+    log_info "Waiting for Knative..."
+    kubectl wait --for=condition=Ready knativeserving/knative-serving -n knative-serving --timeout=600s || return 1
+    kubectl wait --for=condition=Ready knativeeventing/knative-eventing -n knative-eventing --timeout=600s || return 1
+    log_success "Test stack installed"
+}
+
 show_help() {
     cat <<EOF
 Deployment Management for eoAPI
@@ -123,6 +144,7 @@ run_deployment() {
     local testing_mode=false
 
     if [[ -f "charts/eoapi/profiles/experimental.yaml" ]]; then
+        install_test_stack || return 1
         log_info "Applying experimental profile..."
         helm_cmd="$helm_cmd -f charts/eoapi/profiles/experimental.yaml"
         testing_mode=true
@@ -186,7 +208,6 @@ EOF
 
     if is_ci; then
         log_info "Applying CI-specific configurations..."
-        helm_cmd="$helm_cmd --set prometheus-adapter.prometheus.url=http://$RELEASE_NAME-prometheus-server.$NAMESPACE.svc.cluster.local"
         testing_mode=true
     fi
 
@@ -229,24 +250,13 @@ EOF
         log_info "Available services:"
         kubectl get svc -n "$NAMESPACE" -l "app.kubernetes.io/instance=$RELEASE_NAME"
 
-        # Wait for monitoring stack if deployed
-        if kubectl get deployment -l app.kubernetes.io/name=prometheus -n "$NAMESPACE" &>/dev/null; then
-            log_info "Waiting for monitoring components..."
-            kubectl wait --for=condition=Ready pod -l app.kubernetes.io/component=server,app.kubernetes.io/name=prometheus -n "$NAMESPACE" --timeout=120s &
-            kubectl wait --for=condition=Ready pod -l app.kubernetes.io/name=grafana -n "$NAMESPACE" --timeout=120s &
-            kubectl wait --for=condition=Ready pod -l app.kubernetes.io/name=prometheus-adapter -n "$NAMESPACE" --timeout=120s &
-            wait # Wait for all background jobs
-            log_success "Monitoring stack ready"
-            kubectl get hpa -n "$NAMESPACE" 2>/dev/null || true
-        fi
-
-        # Wait for chart metrics-server (enabled on minikube profile)
-        if kubectl get deployment -l app.kubernetes.io/name=metrics-server -n "$NAMESPACE" &>/dev/null; then
-            log_info "Waiting for metrics-server..."
-            kubectl wait --for=condition=Available deployment -l app.kubernetes.io/name=metrics-server -n "$NAMESPACE" --timeout=180s || {
-                log_warn "metrics-server deployment may not be ready yet"
+        # HPAs ignore CPU samples from just-started pods; wait until they can compute metrics
+        if [[ -n "$(kubectl get hpa -n "$NAMESPACE" -o name 2>/dev/null)" ]]; then
+            log_info "Waiting for HPA metrics..."
+            kubectl wait --for=condition=ScalingActive hpa --all -n "$NAMESPACE" --timeout=300s || {
+                log_warn "Some HPAs have no metrics yet"
             }
-            wait_for_metrics_api 120 || true
+            kubectl get hpa -n "$NAMESPACE"
         fi
     else
         log_error "Deployment failed"

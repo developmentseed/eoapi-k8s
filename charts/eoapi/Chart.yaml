@@ -36,26 +36,6 @@ dependencies:
     version: 0.1.1
     repository: oci://ghcr.io/developmentseed/charts
     condition: eoapi-notifier.enabled
-  - name: knative-operator
-    version: v1.24.0
-    repository: https://knative.github.io/operator
-    condition: knative.enabled
-  - name: metrics-server
-    version: 3.14.0
-    repository: https://kubernetes-sigs.github.io/metrics-server/
-    condition: monitoring.metricsServer.enabled
-  - name: prometheus
-    version: 31.0.2
-    repository: https://prometheus-community.github.io/helm-charts
-    condition: monitoring.prometheus.enabled
-  - name: prometheus-adapter
-    version: 5.4.2
-    repository: https://prometheus-community.github.io/helm-charts
-    condition: monitoring.prometheusAdapter.enabled
-  - name: grafana
-    version: 14.7.1
-    repository: https://grafana-community.github.io/helm-charts
-    condition: observability.grafana.enabled
   - name: stac-auth-proxy
     version: 1.4.0
     repository: oci://ghcr.io/developmentseed/stac-auth-proxy/charts
