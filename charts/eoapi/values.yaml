@@ -463,7 +463,7 @@ multidim:
       requestRate: 100000m
   image:
     name: ghcr.io/developmentseed/titiler
-    tag: 2.5.0
+    tag: 2.5.1
     pullPolicy: IfNotPresent
   command:
     - "uvicorn"
