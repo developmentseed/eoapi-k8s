@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.18.2](https://github.com/developmentseed/eoapi-k8s/compare/v0.18.1...v0.18.2) (2026-12-04)
+
+
+### Fixed
+
+* **helm:** count requests from all uvicorn workers in metrics ([#733](https://github.com/developmentseed/eoapi-k8s/issues/733)) ([1ddffd9](https://github.com/developmentseed/eoapi-k8s/commit/1ddffd92528c56fab778579e65795de8f332dd4e))
+* **helm:** share PROMETHEUS_MULTIPROC_DIR for raster stacapi backend. ([#740](https://github.com/developmentseed/eoapi-k8s/issues/740)) ([c5bbdfb](https://github.com/developmentseed/eoapi-k8s/commit/c5bbdfb5d0ee3a7eec90c3e8a7fc8149139508d7))
+
+
+### Maintenance
+
+* **deps:** updated alpine/kubectl docker tag to v1.37.3 ([#735](https://github.com/developmentseed/eoapi-k8s/issues/735)) ([7260533](https://github.com/developmentseed/eoapi-k8s/commit/7260533db5dda18c2ec2e77e162a6fbdb6782f06))
+* **deps:** updated ghcr.io/developmentseed/titiler docker tag to v2.5.0 ([#739](https://github.com/developmentseed/eoapi-k8s/issues/739)) ([3b09cab](https://github.com/developmentseed/eoapi-k8s/commit/3b09cab4c835d571b2037f9b83833d4cf818d7af))
+* **deps:** updated ghcr.io/developmentseed/titiler docker tag to v2.5.1 ([#743](https://github.com/developmentseed/eoapi-k8s/issues/743)) ([527e3c1](https://github.com/developmentseed/eoapi-k8s/commit/527e3c1ff8affa00d36628c9e7669e613fc5cf66))
+* **deps:** updated helm release grafana to 14.7.1. ([#736](https://github.com/developmentseed/eoapi-k8s/issues/736)) ([3c73329](https://github.com/developmentseed/eoapi-k8s/commit/3c73329f98469d56b0cbd821e91fd5640f72a153))
+* **deps:** updated helm release prometheus to 31.0.0. ([#732](https://github.com/developmentseed/eoapi-k8s/issues/732)) ([69a50d9](https://github.com/developmentseed/eoapi-k8s/commit/69a50d90212f905dea9fc38894a2fbeb5bac17b4))
+* **deps:** updated helm release prometheus to 31.0.2. ([#737](https://github.com/developmentseed/eoapi-k8s/issues/737)) ([90ed33e](https://github.com/developmentseed/eoapi-k8s/commit/90ed33e6adb2ba4ad0c69bd40bb3cd38ffa372b4))
+
+
+### Other
+
+* add PgSTAC upgrade guide ([#738](https://github.com/developmentseed/eoapi-k8s/issues/738)) ([b1427ab](https://github.com/developmentseed/eoapi-k8s/commit/b1427ab972ce70ed86467100d924901051bed0ff))
+* recommend Traefik as the ingress controller ([#712](https://github.com/developmentseed/eoapi-k8s/issues/712)) ([9666332](https://github.com/developmentseed/eoapi-k8s/commit/9666332e508914f43b6443fcc5d7e970404029b2))
+
 ## [0.18.1](https://github.com/developmentseed/eoapi-k8s/compare/v0.18.0...v0.18.1) (2026-11-26)
 
 
