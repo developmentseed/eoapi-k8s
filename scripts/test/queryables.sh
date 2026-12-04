@@ -16,6 +16,8 @@ tmpdir=$(mktemp -d)
 trap 'rm -rf "$tmpdir"' EXIT
 
 cat > "${tmpdir}/values.yaml" <<'EOF'
+postgresql:
+  type: cloudnativepg
 pgstacBootstrap:
   settings:
     queryables:

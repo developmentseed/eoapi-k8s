@@ -31,6 +31,7 @@ Grafana dashboards and visualization tools are available as conditional dependen
 ```bash
 # Deploy with monitoring and observability enabled
 helm install eoapi eoapi/eoapi \
+  --set postgresql.type=cloudnativepg \
   --set monitoring.prometheus.enabled=true \
   --set observability.grafana.enabled=true
 
@@ -119,7 +120,10 @@ grafana:
 
 #### PostgreSQL Monitoring
 
-Enable PostgreSQL metrics collection:
+CloudNativePG instances expose PostgreSQL metrics on port `9187`. See the
+[CloudNativePG monitoring docs](https://cloudnative-pg.io/documentation/current/monitoring/) to scrape them.
+
+With the deprecated Crunchy operator (`postgresql.type: postgrescluster`):
 
 ```yaml
 postgrescluster:

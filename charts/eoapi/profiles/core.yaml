@@ -14,39 +14,8 @@ testing:
 ######################
 # DATABASE
 ######################
-# PostgreSQL cluster configuration for production
 postgresql:
-  type: "postgrescluster"
-
-postgrescluster:
-  enabled: true
-  postgresVersion: 16
-  postGISVersion: "3.4"
-  pgBouncerReplicas: 1
-  monitoring: false
-  instances:
-    - name: eoapi
-      replicas: 1
-      dataVolumeClaimSpec:
-        accessModes:
-          - "ReadWriteOnce"
-        resources:
-          requests:
-            storage: "10Gi"
-      resources: {}
-  users:
-    - name: postgres
-      databases:
-        - eoapi
-        - postgres
-      options: "SUPERUSER"
-    - name: eoapi
-      databases:
-        - eoapi
-        - postgres
-      options: "CREATEDB CREATEROLE"
-      password:
-        type: AlphaNumeric
+  type: "cloudnativepg"
 
 ######################
 # PGSTAC BOOTSTRAP

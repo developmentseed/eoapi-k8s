@@ -1,0 +1,131 @@
+suite: cloudnativepg tests
+set:
+  postgresql.type: cloudnativepg
+templates:
+  - templates/_helpers/*.tpl
+  - templates/database/cloudnativepg/cluster.yaml
+  - templates/services/stac/deployment.yaml
+  - templates/services/stac/configmap.yaml
+  - templates/core/validation.yaml
+  - templates/NOTES.txt
+tests:
+  - it: renders the Cluster
+    template: templates/database/cloudnativepg/cluster.yaml
+    release:
+      name: myrel
+    asserts:
+      - isKind:
+          of: Cluster
+      - equal:
+          path: metadata.name
+          value: myrel-db
+      - equal:
+          path: spec.bootstrap.initdb.owner
+          value: eoapi
+      - contains:
+          path: spec.bootstrap.initdb.postInitApplicationSQL
+          content: CREATE EXTENSION IF NOT EXISTS postgis;
+
+  - it: does not render the Cluster for the deprecated Crunchy operator
+    template: templates/database/cloudnativepg/cluster.yaml
+    set:
+      postgresql.type: postgrescluster
+      postgrescluster.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: reads credentials from the <cluster>-app secret
+    template: templates/services/stac/deployment.yaml
+    release:
+      name: myrel
+    set:
+      stac.enabled: true
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PGHOST
+            valueFrom:
+              secretKeyRef:
+                name: myrel-db-app
+                key: host
+
+  - it: fails when postgresql.type is not set
+    template: templates/core/validation.yaml
+    set:
+      postgresql.type: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: "postgresql.type is required"
+
+  - it: fails when postgrescluster is also enabled
+    template: templates/core/validation.yaml
+    set:
+      postgrescluster.enabled: true
+    asserts:
+      - failedTemplate:
+          errorPattern: "postgrescluster.enabled must be set to false"
+
+  - it: refuses an upgrade that would delete a PGO PostgresCluster
+    template: templates/core/validation.yaml
+    release:
+      name: eoapi
+      namespace: eoapi
+      upgrade: true
+    capabilities: &pgoCaps
+      apiVersions:
+        - postgres-operator.crunchydata.com/v1beta1/PostgresCluster
+    kubernetesProvider:
+      scheme: &pgoScheme
+        "postgres-operator.crunchydata.com/v1beta1/PostgresCluster":
+          gvr:
+            group: postgres-operator.crunchydata.com
+            version: v1beta1
+            resource: postgresclusters
+          namespaced: true
+      objects:
+        - apiVersion: postgres-operator.crunchydata.com/v1beta1
+          kind: PostgresCluster
+          metadata:
+            name: eoapi
+            namespace: eoapi
+    asserts:
+      - failedTemplate:
+          errorPattern: "would delete it and its data"
+
+  - it: allows the upgrade once the PostgresCluster is kept
+    template: templates/core/validation.yaml
+    release:
+      name: eoapi
+      namespace: eoapi
+      upgrade: true
+    capabilities: *pgoCaps
+    kubernetesProvider:
+      scheme: *pgoScheme
+      objects:
+        - apiVersion: postgres-operator.crunchydata.com/v1beta1
+          kind: PostgresCluster
+          metadata:
+            name: eoapi
+            namespace: eoapi
+            annotations:
+              helm.sh/resource-policy: keep
+    asserts:
+      - notFailedTemplate: {}
+
+  - it: allows the upgrade on a cluster without the PostgresCluster CRD
+    template: templates/core/validation.yaml
+    release:
+      upgrade: true
+    asserts:
+      - notFailedTemplate: {}
+
+  - it: warns that the Crunchy operator is deprecated
+    template: templates/NOTES.txt
+    set:
+      postgresql.type: postgrescluster
+      postgrescluster.enabled: true
+    asserts:
+      - matchRegexRaw:
+          pattern: "Crunchy PostgreSQL Operator .* is deprecated"

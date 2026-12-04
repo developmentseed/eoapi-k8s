@@ -1,3 +1,7 @@
+cloudnativepg:
+  annotations:
+    argocd.argoproj.io/sync-wave: "-7"
+
 postgrescluster:
   postgresClusterAnnotations:
     argocd.argoproj.io/sync-wave: "-7"

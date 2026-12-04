@@ -62,9 +62,13 @@ jobs:
         run: ./eoapi-cli test images
 
   integration-tests:
-    name: Integration tests
+    name: Integration tests (${{ matrix.database }})
     needs: fast-checks
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        database: [pgo, cnpg]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -105,7 +109,7 @@ jobs:
         run: bash scripts/inject-chart-git-sha.sh charts/eoapi/values.yaml
 
       - name: Deploy eoAPI
-        run: ./eoapi-cli deployment run --profile k3d
+        run: ./eoapi-cli deployment run --profile k3d --database ${{ matrix.database }}
 
       - name: Run integration tests
         run: ./eoapi-cli test integration

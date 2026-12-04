@@ -41,7 +41,8 @@ If any answer is "I don't know," stop. Ask a clarifying question. Do not guess.
 
 ### Database Configuration
 
-- CloudNativePG cluster: `postgrescluster.enabled: true`
+- CloudNativePG cluster (recommended; `postgresql.type` has no default and is required): `postgresql.type: cloudnativepg` + `postgrescluster.enabled: false`
+- Crunchy PGO cluster (deprecated): `postgresql.type: postgrescluster` + `postgrescluster.enabled: true`
 - External DB: `postgrescluster.enabled: false` + `postgresql.type: external-*` (both required together — setting one without the other is a known breakage pattern)
 
 ### ArgoCD vs Helm Hooks
