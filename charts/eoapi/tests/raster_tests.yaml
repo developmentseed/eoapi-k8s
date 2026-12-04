@@ -1,4 +1,6 @@
 suite: raster service tests
+set:
+  postgresql.type: cloudnativepg
 templates:
   - templates/_helpers/core.tpl
   - templates/_helpers/database.tpl

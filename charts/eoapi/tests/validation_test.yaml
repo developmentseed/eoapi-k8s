@@ -1,4 +1,6 @@
 suite: validation tests
+set:
+  postgresql.type: cloudnativepg
 templates:
   - templates/core/validation.yaml
   - templates/_helpers/services.tpl

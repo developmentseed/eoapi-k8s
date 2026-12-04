@@ -1,5 +1,7 @@
 suite: argo hooks are correctly applied
 set:
+  postgresql:
+    type: cloudnativepg
   pgstacBootstrap:
     enabled: true
     settings:
@@ -32,6 +34,9 @@ tests:
 
   - it: Pgstacbootstrap - configmap
     template: templates/database/pgstacbootstrap/configmap.yaml
+    set:
+      postgresql.type: postgrescluster
+      postgrescluster.enabled: true
     asserts:
       - isSubset:
           path: metadata.annotations
@@ -44,7 +49,18 @@ tests:
           content:
             argocd.argoproj.io/sync-wave: "-7"
 
+  - it: CloudNativePG cluster
+    template: templates/database/cloudnativepg/cluster.yaml
+    asserts:
+      - isSubset:
+          path: metadata.annotations
+          content:
+            argocd.argoproj.io/sync-wave: "-7"
+
   - it: Pgstacbootstrap - job
+    set:
+      postgresql.type: postgrescluster
+      postgrescluster.enabled: true
     templates:
       - templates/database/pgstacbootstrap/eoap-superuser-initdb.yaml
       - templates/database/pgstacbootstrap/job.yaml

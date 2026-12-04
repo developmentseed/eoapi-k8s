@@ -61,20 +61,19 @@ ingress:
 # DATABASE
 ######################
 comment_db: >
-  We use the crunchydata postgres operator/cluster charts as the k8s internal HA solution for eoapi.
-  Those charts are therefore listed as a dependency of this chart in `Chart.yaml`.
+  Set `postgresql.type: cloudnativepg` to have the chart create a CloudNativePG cluster (see `cloudnativepg` below).
+  Install the CloudNativePG operator first:
+  `helm upgrade --install cnpg cloudnative-pg --repo https://cloudnative-pg.github.io/charts --namespace cnpg-system --create-namespace`
 
-  0. make sure to install the operator first `helm install --set disable_check_for_upgrades=true pgo oci://registry.developers.crunchydata.com/crunchydata/pgo`
-  1. it will create a postgres cluster: see `postgrescluster.instances` spec below
-  2. will will also create user credentials and mount their secrets: see `postgrescluster.users` spec below
-
-  The `postgrescluster` specs below are pass-through values to configure those separate
-  charts. For more information read https://access.crunchydata.com/documentation/postgres-operator/latest
+  The Crunchy PostgreSQL Operator (`postgresql.type: postgrescluster`) is deprecated.
+  Its `postgrescluster` specs below are pass-through values to the postgrescluster chart.
+  See docs/cloudnativepg.md to migrate.
 
 # unified PostgreSQL configuration
 postgresql:
-  # Management type: "postgrescluster" (default), "external-plaintext", or "external-secret"
-  type: "postgrescluster"
+  # Required: "cloudnativepg" (new installs), "postgrescluster" (deprecated Crunchy operator),
+  # "external-plaintext", or "external-secret". Upgrading from the Crunchy operator: see docs/cloudnativepg.md
+  type: ""
 
   # Configuration for external PostgreSQL (used when type is "external-plaintext" or "external-secret")
   external:
@@ -101,9 +100,25 @@ postgresql:
         port: "port"
         database: "database"
 
+# CloudNativePG cluster created by this chart when postgresql.type is "cloudnativepg"
+# Its name is <release>-db; the operator creates the <release>-db-app secret and <release>-db-rw service.
+cloudnativepg:
+  image:
+    name: ghcr.io/cloudnative-pg/postgis
+    tag: "16-3.5"
+  instances: 1
+  # spec.storage of the Cluster, e.g. add storageClass
+  storage:
+    size: 10Gi
+  resources: {}
+  # spec.postgresql.parameters of the Cluster, e.g. max_connections
+  parameters: {}
+  annotations: {}
+
+# Deprecated: Crunchy PostgreSQL Operator (PGO), used when postgresql.type is "postgrescluster".
 # this is declared as a dependency of eoapi in charts/eoapi/Chart.yaml
 postgrescluster:
-  enabled: true
+  enabled: false
   # The name of the postgres cluster
   # name: pgstac
   postgresVersion: 16

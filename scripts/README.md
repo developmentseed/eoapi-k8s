@@ -66,6 +66,9 @@ The eoAPI CLI provides a unified interface for all operations:
 # Deploy eoAPI on minikube (NGINX ingress)
 ./eoapi-cli deployment run --profile minikube
 
+# Deploy with the deprecated Crunchy operator (PGO) instead of CloudNativePG
+./eoapi-cli deployment run --profile k3d --database pgo
+
 # Deploy with custom values (alternative to --profile)
 ./eoapi-cli deployment run -f charts/eoapi/profiles/local/minikube.yaml
 
