@@ -65,8 +65,7 @@ STAC API URL for raster.backend=stacapi: explicit value, else stac-auth-proxy (w
 
 {{/*
 Return prometheus-adapter custom metric name for request-rate HPA per service.
-Canonical source for name.as in prometheus-adapter.rules.custom (values.yaml).
-Validated at render time by eoapi.validateHpaAdapterMetricAlignment.
+Canonical source for name.as in prometheus-adapter rules.custom (scripts/stack/values.yaml).
 */}}
 {{- define "eoapi.hpaRequestRateMetricName" -}}
 {{- printf "nginx_ingress_controller_requests_rate_%s_eoapi" .service -}}

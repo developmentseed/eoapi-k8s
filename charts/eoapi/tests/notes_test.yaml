@@ -20,3 +20,22 @@ tests:
     asserts:
       - notMatchRegexRaw:
           pattern: "ingress-nginx"
+
+  - it: warns when the CloudEvents sink is enabled without Knative
+    set:
+      eoapi-notifier.enabled: true
+      knative.cloudEventsSink.enabled: true
+    asserts:
+      - matchRegexRaw:
+          pattern: "Knative Serving is not installed"
+
+  - it: does not warn about the sink when Knative is installed
+    set:
+      eoapi-notifier.enabled: true
+      knative.cloudEventsSink.enabled: true
+    capabilities:
+      apiVersions:
+        - serving.knative.dev/v1/Service
+    asserts:
+      - notMatchRegexRaw:
+          pattern: "Knative Serving is not installed"
