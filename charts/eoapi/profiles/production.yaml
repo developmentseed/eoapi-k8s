@@ -9,7 +9,8 @@
 # Prerequisites:
 #   - Configure ingress.host with your domain
 #   - Ensure metrics-server is available in your cluster
-#   - requestRate autoscaling needs Prometheus and prometheus-adapter (docs/autoscaling.md)
+#   - Install KEDA (https://keda.sh) for autoscaling: see docs/autoscaling.md
+#   - requestRate autoscaling also needs Prometheus and keda.prometheusAddress
 #   - Review and adjust resource allocations based on your workload
 
 ######################
@@ -56,7 +57,7 @@ pgstacBootstrap:
 ######################
 # OBSERVABILITY
 ######################
-# Prometheus, Grafana, metrics-server and prometheus-adapter are installed
+# Prometheus, Grafana, metrics-server and KEDA are installed
 # alongside the chart (see docs/observability.md).
 observability:
   dashboards:

@@ -138,7 +138,7 @@ Coming from ingress-nginx, note that:
 - `nginx.ingress.kubernetes.io/*` annotations have no effect.
 - ingress-nginx's default 1 MiB request body limit is gone. Traefik's [buffering middleware](https://doc.traefik.io/traefik/reference/routing-configuration/http/middlewares/buffering/) can set one.
 - Compression (`use-gzip` in ingress-nginx) needs Traefik's [compress middleware](https://doc.traefik.io/traefik/reference/routing-configuration/http/middlewares/compress/).
-- Request-rate autoscaling reads ingress-nginx metrics: use `type: "cpu"` (see [Autoscaling](autoscaling.md)).
+- Request-rate autoscaling picks its query from `ingress.className`. While Traefik serves the `nginx` class through its Ingress NGINX provider, the ingress-nginx metrics do not exist: set `autoscaling.requestRateQuery` or use `type: "cpu"` until you switch to `className: "traefik"` (see [Autoscaling](autoscaling.md#request-rate-query)).
 
 #### Existing ingress-nginx clusters
 
@@ -193,7 +193,7 @@ The provider serves Ingresses whose IngressClass has `controller: k8s.io/ingress
 
    Check eoAPI through Traefik's load balancer before moving traffic, for example with `curl --connect-to <host>:443:<traefik-address>:443 https://<host>/stac`. Traefik redirects every HTTP request to HTTPS, including Ingresses without TLS that ingress-nginx served over plain HTTP.
 
-3. Set autoscaling to `type: "cpu"` (see [Autoscaling](autoscaling.md)), then point your DNS records at Traefik's load balancer (`kubectl -n traefik get svc traefik`). Keep ingress-nginx running until clients stop using its address.
+3. Point your DNS records at Traefik's load balancer (`kubectl -n traefik get svc traefik`). Keep ingress-nginx running until clients stop using its address.
 
    If external-dns manages these records, it reads them from the Ingress status, which still shows ingress-nginx's address. Make ingress-nginx publish Traefik's address instead:
 

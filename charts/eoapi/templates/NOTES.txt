@@ -96,7 +96,6 @@ WARNING: ingress.className=nginx
   - new installs: set ingress.className=traefik (see docs/unified-ingress.md);
   - existing clusters: Traefik's Kubernetes Ingress NGINX provider can serve the "nginx"
     class with your current annotations. If you already run it, ignore this warning.
-  Request-rate autoscaling needs ingress-nginx metrics: with Traefik use autoscaling.type=cpu.
 
   See https://doc.traefik.io/traefik/migrate/nginx-to-traefik/
 {{- end }}

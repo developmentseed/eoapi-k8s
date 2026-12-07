@@ -56,25 +56,21 @@ class TestMonitoringStackDeployment:
             ready_replicas == desired_replicas
         ), f"Grafana not ready: {ready_replicas}/{desired_replicas} replicas"
 
-    def test_prometheus_adapter_deployment(self) -> None:
+    def test_keda_scaledobjects_ready(self) -> None:
         namespace = get_namespace()
-        result = kubectl_get(
-            "deployment",
-            namespace=namespace,
-            label_selector="app.kubernetes.io/name=prometheus-adapter",
-        )
+        result = kubectl_get("scaledobject", namespace=namespace)
 
-        assert result.returncode == 0, "Failed to get Prometheus Adapter deployment"
+        assert result.returncode == 0, "Failed to get KEDA ScaledObjects"
 
-        deployments = json.loads(result.stdout)
-        assert deployments["items"], "No Prometheus Adapter deployment found"
+        scaledobjects = json.loads(result.stdout)["items"]
+        assert scaledobjects, "No KEDA ScaledObject found"
 
-        deployment = deployments["items"][0]
-        ready_replicas = deployment["status"].get("readyReplicas", 0)
-        desired_replicas = deployment["spec"]["replicas"]
-        assert (
-            ready_replicas == desired_replicas
-        ), f"Prometheus Adapter not ready: {ready_replicas}/{desired_replicas} replicas"
+        for so in scaledobjects:
+            conditions = so.get("status", {}).get("conditions", [])
+            ready: dict = next((c for c in conditions if c["type"] == "Ready"), {})
+            assert (
+                ready.get("status") == "True"
+            ), f"ScaledObject {so['metadata']['name']} not ready: {ready.get('message')}"
 
     def test_kube_state_metrics_deployment(self) -> None:
         """Test kube-state-metrics deployment is running."""
@@ -121,24 +117,24 @@ class TestMonitoringStackDeployment:
 
 
 class TestMetricsCollection:
-    def test_custom_metrics_api_available(self) -> None:
+    def test_external_metrics_api_available(self) -> None:
         result = subprocess.run(
-            ["kubectl", "get", "--raw", "/apis/custom.metrics.k8s.io/v1beta1"],
+            ["kubectl", "get", "--raw", "/apis/external.metrics.k8s.io/v1beta1"],
             capture_output=True,
             text=True,
         )
 
         if result.returncode != 0:
             pytest.skip(
-                "Custom metrics API not available - prometheus-adapter may not be configured"
+                "External metrics API not available - KEDA may not be installed"
             )
 
         api_response = json.loads(result.stdout)
         assert (
             api_response["kind"] == "APIResourceList"
-        ), "Invalid custom metrics API response"
+        ), "Invalid external metrics API response"
         assert (
-            api_response["groupVersion"] == "custom.metrics.k8s.io/v1beta1"
+            api_response["groupVersion"] == "external.metrics.k8s.io/v1beta1"
         ), "Wrong API version"
 
     def test_metrics_server_integration(self) -> None:
@@ -251,12 +247,12 @@ class TestAutoscalingIntegration:
 
         hpas = json.loads(result.stdout)["items"]
 
-        # Expected HPA names based on the Helm chart
+        # KEDA creates one HPA per ScaledObject
         expected_hpas = [
-            f"{release}-multidim-hpa",
-            f"{release}-raster-hpa",
-            f"{release}-stac-hpa",
-            f"{release}-vector-hpa",
+            f"keda-hpa-{release}-multidim",
+            f"keda-hpa-{release}-raster",
+            f"keda-hpa-{release}-stac",
+            f"keda-hpa-{release}-vector",
         ]
 
         found_hpas = {hpa["metadata"]["name"] for hpa in hpas}

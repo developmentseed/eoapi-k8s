@@ -15,18 +15,18 @@ This guide covers metrics collection, monitoring, and visualization for eoAPI de
 ## Overview
 
 The chart does not install cluster-wide monitoring tools. Prometheus, Grafana,
-metrics-server and prometheus-adapter are usually already running in a cluster, so
+metrics-server and KEDA are usually already running in a cluster, so
 you install them yourself (or reuse the ones you have). The chart provides opt-in
 hooks to plug eoAPI into them:
 
 - **Scrape targets**: `prometheus.io/scrape` pod annotations and optional `ServiceMonitor`s (see [Application Metrics](#application-metrics))
 - **Dashboards**: Grafana dashboards shipped as a ConfigMap for the Grafana sidecar (`observability.dashboards.enabled`)
-- **Autoscaling**: HPAs that read CPU from metrics-server or request rates from prometheus-adapter (see [Autoscaling](autoscaling.md))
+- **Autoscaling**: KEDA ScaledObjects that read CPU from metrics-server or request rates from Prometheus (see [Autoscaling](autoscaling.md))
 
 ## Installing the Stack Alongside eoAPI
 
 [`scripts/stack/`](../scripts/stack/) is the stack `eoapi-cli deployment run` installs for
-testing: a small chart with Prometheus, prometheus-adapter, Grafana and the Knative operator
+testing: a small chart with Prometheus, KEDA, Grafana and the Knative operator
 (versions in its `Chart.yaml`, values per tool in its `values.yaml`). Use it as a starting
 point, or take a tool's block from `values.yaml` for your own release:
 
@@ -34,6 +34,7 @@ point, or take a tool's block from `values.yaml` for your own release:
 helm repo add knative https://knative.github.io/operator
 helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
 helm repo add grafana-community https://grafana-community.github.io/helm-charts
+helm repo add kedacore https://kedacore.github.io/charts
 helm dependency build scripts/stack
 helm upgrade --install eoapi-stack scripts/stack -n eoapi
 
@@ -58,7 +59,7 @@ Clusters running [kube-prometheus-stack](https://github.com/prometheus-community
 can skip all of this: enable the `ServiceMonitor`s and dashboards, and its Grafana picks up
 the dashboards through the default `grafana_dashboard: "1"` label.
 
-For metrics-server and prometheus-adapter, see [Autoscaling](autoscaling.md#prerequisites).
+For metrics-server and KEDA, see [Autoscaling](autoscaling.md#prerequisites).
 
 ### PostgreSQL Monitoring
 
@@ -82,19 +83,10 @@ postgrescluster:
 
 ### Custom Application Metrics
 
-When prometheus-adapter and nginx ingress are both enabled, these custom metrics become available:
-- `nginx_ingress_controller_requests_rate_stac_eoapi`
-- `nginx_ingress_controller_requests_rate_raster_eoapi`
-- `nginx_ingress_controller_requests_rate_vector_eoapi`
-- `nginx_ingress_controller_requests_rate_multidim_eoapi`
-
-**Requirements**:
-- nginx ingress controller with prometheus metrics enabled
-- Ingress must use specific hostnames (not wildcard patterns)
-- prometheus-adapter must be configured to expose these metrics
-
-These metrics come from ingress-nginx. Traefik, including its Ingress NGINX provider, does not produce
-them, so with Traefik use CPU autoscaling (see [Autoscaling](autoscaling.md)).
+Request-rate autoscaling uses the ingress controller's request metrics,
+`nginx_ingress_controller_requests` (ingress-nginx) or `traefik_service_requests_total` (Traefik).
+KEDA queries them from Prometheus. The controller must expose Prometheus metrics and Prometheus must
+scrape them. See [Autoscaling](autoscaling.md#request-rate-query).
 
 ### Application Metrics
 
@@ -231,8 +223,8 @@ kubectl get pods -n eoapi -l app.kubernetes.io/name=prometheus
 # Verify metrics-server
 kubectl get apiservice v1beta1.metrics.k8s.io
 
-# List available custom metrics
-kubectl get --raw "/apis/custom.metrics.k8s.io/v1beta1" | jq '.resources[].name'
+# Check the external metrics API served by KEDA
+kubectl get --raw "/apis/external.metrics.k8s.io/v1beta1"
 
 # Test metrics collection
 kubectl port-forward svc/prometheus-server 9090:80 -n eoapi
@@ -324,8 +316,8 @@ and `knative-operator`.
 
 Upgrading deletes the resources those subcharts created: the Prometheus and Grafana
 PVCs (and their data), the cluster-wide `v1beta1.metrics.k8s.io` and
-`v1beta1.custom.metrics.k8s.io` APIServices (HPAs stop scaling until metrics-server, and for
-request-rate HPAs prometheus-adapter, is back) and the Knative operator with its CRDs, which
+`v1beta1.custom.metrics.k8s.io` APIServices (CPU autoscaling stops until
+metrics-server is back) and the Knative operator with its CRDs, which
 leaves `KnativeServing`/`KnativeEventing` stuck in `Terminating`. This also applies if you enabled the tools through the 0.x `production` or
 `experimental` profile: the 1.0 profiles no longer set those keys. Before upgrading, with the
 old release still installed (examples use release and namespace `eoapi`):
@@ -372,7 +364,8 @@ old release still installed (examples use release and namespace `eoapi`):
      helm.sh/resource-policy=keep meta.helm.sh/release-name=eoapi-stack meta.helm.sh/release-namespace=eoapi
    ```
 
-3. Unless your cluster already runs metrics-server, install it now with its APIService off
+3. If autoscaling is enabled, install KEDA first (see
+   [Upgrading from 0.x](autoscaling.md#upgrading-from-0x)). Unless your cluster already runs metrics-server, install it now with its APIService off
    (the old release still owns that name):
 
    ```bash
@@ -394,8 +387,6 @@ old release still installed (examples use release and namespace `eoapi`):
 4. Replace `observability.grafana.enabled` with `observability.dashboards.enabled`.
    The dashboard label changed from `eoapi_dashboard: "1"` to `grafana_dashboard: "1"`;
    set `observability.dashboards.labels` to keep the old one.
-5. For request-rate autoscaling, install prometheus-adapter with the rules from
-   the `prometheus-adapter` block in [`scripts/stack/values.yaml`](../scripts/stack/values.yaml).
 
 ## Related Documentation
 

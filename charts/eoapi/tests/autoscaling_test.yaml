@@ -1,10 +1,10 @@
 suite: autoscaling tests
 templates:
   - templates/_helpers/services.tpl
-  - templates/services/stac/hpa.yaml
-  - templates/services/raster/hpa.yaml
-  - templates/services/vector/hpa.yaml
-  - templates/services/multidim/hpa.yaml
+  - templates/services/stac/scaledobject.yaml
+  - templates/services/raster/scaledobject.yaml
+  - templates/services/vector/scaledobject.yaml
+  - templates/services/multidim/scaledobject.yaml
 tests:
   - it: "autoscaling disabled by default"
     set:
@@ -16,244 +16,197 @@ tests:
       - hasDocuments:
           count: 0
 
-  - it: "stac hpa not created when autoscaling disabled"
+  - it: "stac scaledobject not created when autoscaling disabled"
     set:
       stac.enabled: true
       stac.autoscaling.enabled: false
-    template: templates/services/stac/hpa.yaml
+    template: templates/services/stac/scaledobject.yaml
     asserts:
       - hasDocuments:
           count: 0
 
-  - it: "stac hpa created with cpu autoscaling"
+  - it: "stac scaledobject created with cpu autoscaling"
     set:
       stac.enabled: true
       stac.autoscaling.enabled: true
       stac.autoscaling.type: "cpu"
       stac.autoscaling.targets.cpu: 70
-    template: templates/services/stac/hpa.yaml
+    template: templates/services/stac/scaledobject.yaml
     asserts:
       - isKind:
-          of: HorizontalPodAutoscaler
+          of: ScaledObject
+      - isAPIVersion:
+          of: keda.sh/v1alpha1
       - equal:
           path: metadata.name
-          value: "RELEASE-NAME-stac-hpa"
+          value: "RELEASE-NAME-stac"
       - equal:
-          path: spec.minReplicas
+          path: metadata.labels.app
+          value: "RELEASE-NAME-stac"
+      - equal:
+          path: spec.scaleTargetRef.name
+          value: "RELEASE-NAME-stac"
+      - equal:
+          path: spec.minReplicaCount
           value: 1
-      - isNotEmpty:
-          path: spec.maxReplicas
+      - lengthEqual:
+          path: spec.triggers
+          count: 1
       - equal:
-          path: spec.metrics[0].type
-          value: "Resource"
-      - equal:
-          path: spec.metrics[0].resource.name
-          value: "cpu"
-      - equal:
-          path: spec.metrics[0].resource.target.averageUtilization
-          value: 70
+          path: spec.triggers[0]
+          value:
+            type: cpu
+            metricType: Utilization
+            metadata:
+              value: "70"
 
-  - it: "stac hpa created with request rate autoscaling"
+  - it: "stac scaledobject with request rate on nginx"
     set:
       stac.enabled: true
       stac.autoscaling.enabled: true
       stac.autoscaling.type: "requestRate"
-      stac.autoscaling.targets.requestRate: "50000m"
-    template: templates/services/stac/hpa.yaml
+      stac.autoscaling.targets.requestRate: 50
+      ingress.className: "nginx"
+      keda.prometheusAddress: "http://prometheus-server.monitoring.svc.cluster.local"
+    template: templates/services/stac/scaledobject.yaml
     asserts:
-      - isKind:
-          of: HorizontalPodAutoscaler
+      - lengthEqual:
+          path: spec.triggers
+          count: 1
       - equal:
-          path: spec.minReplicas
-          value: 1
-      - isNotEmpty:
-          path: spec.maxReplicas
-      - equal:
-          path: spec.metrics[0].type
-          value: "Pods"
-      - equal:
-          path: spec.metrics[0].pods.metric.name
-          value: "nginx_ingress_controller_requests_rate_stac_eoapi"
-      - equal:
-          path: spec.metrics[0].pods.target.averageValue
-          value: "50000m"
+          path: spec.triggers[0]
+          value:
+            type: prometheus
+            metadata:
+              serverAddress: "http://prometheus-server.monitoring.svc.cluster.local"
+              query: 'sum(rate(nginx_ingress_controller_requests{namespace="NAMESPACE",service="RELEASE-NAME-stac"}[2m]))'
+              threshold: "50"
 
-  - it: "stac hpa created with both cpu and request rate autoscaling"
+  - it: "raster scaledobject with request rate on traefik"
+    set:
+      raster.enabled: true
+      raster.autoscaling.enabled: true
+      raster.autoscaling.type: "requestRate"
+      raster.autoscaling.targets.requestRate: 30
+      ingress.className: "traefik"
+    template: templates/services/raster/scaledobject.yaml
+    asserts:
+      - equal:
+          path: spec.triggers[0].metadata.query
+          value: 'sum(rate(traefik_service_requests_total{service="NAMESPACE-RELEASE-NAME-raster-8080@kubernetes"}[2m]))'
+      - equal:
+          path: spec.triggers[0].metadata.threshold
+          value: "30"
+
+  - it: "stac request rate targets stac-auth-proxy when it fronts stac"
+    set:
+      stac.enabled: true
+      stac.autoscaling.enabled: true
+      stac.autoscaling.type: "requestRate"
+      stac-auth-proxy.enabled: true
+      stac-auth-proxy.env.OIDC_DISCOVERY_URL: "https://auth.example.com/.well-known/openid-configuration"
+      ingress.className: "traefik"
+    template: templates/services/stac/scaledobject.yaml
+    asserts:
+      - equal:
+          path: spec.triggers[0].metadata.query
+          value: 'sum(rate(traefik_service_requests_total{service="NAMESPACE-RELEASE-NAME-stac-auth-proxy-8080@kubernetes"}[2m]))'
+
+  - it: "custom requestRateQuery overrides the default query"
+    set:
+      vector.enabled: true
+      vector.autoscaling.enabled: true
+      vector.autoscaling.type: "requestRate"
+      vector.autoscaling.targets.requestRate: 0.5
+      vector.autoscaling.requestRateQuery: 'sum(rate(my_requests_total{app="vector"}[1m]))'
+      keda.prometheusAddress: "http://prometheus.monitoring.svc:9090"
+    template: templates/services/vector/scaledobject.yaml
+    asserts:
+      - equal:
+          path: spec.triggers[0].metadata
+          value:
+            serverAddress: "http://prometheus.monitoring.svc:9090"
+            query: 'sum(rate(my_requests_total{app="vector"}[1m]))'
+            threshold: "0.5"
+
+  - it: "both type renders cpu and prometheus triggers"
     set:
       stac.enabled: true
       stac.autoscaling.enabled: true
       stac.autoscaling.type: "both"
       stac.autoscaling.targets.cpu: 70
-      stac.autoscaling.targets.requestRate: "50000m"
-    template: templates/services/stac/hpa.yaml
+      stac.autoscaling.targets.requestRate: 50
+    template: templates/services/stac/scaledobject.yaml
     asserts:
-      - isKind:
-          of: HorizontalPodAutoscaler
+      - lengthEqual:
+          path: spec.triggers
+          count: 2
       - equal:
-          path: spec.metrics[0].type
-          value: "Resource"
+          path: spec.triggers[0].type
+          value: cpu
       - equal:
-          path: spec.metrics[0].resource.name
-          value: "cpu"
-      - equal:
-          path: spec.metrics[1].type
-          value: "Pods"
-      - equal:
-          path: spec.metrics[1].pods.metric.name
-          value: "nginx_ingress_controller_requests_rate_stac_eoapi"
+          path: spec.triggers[1].type
+          value: prometheus
 
-  - it: "raster hpa created with request rate autoscaling"
-    set:
-      raster.enabled: true
-      raster.autoscaling.enabled: true
-      raster.autoscaling.type: "requestRate"
-      raster.autoscaling.targets.requestRate: "30000m"
-    template: templates/services/raster/hpa.yaml
-    asserts:
-      - isKind:
-          of: HorizontalPodAutoscaler
-      - equal:
-          path: spec.metrics[0].pods.metric.name
-          value: "nginx_ingress_controller_requests_rate_raster_eoapi"
-      - equal:
-          path: spec.metrics[0].pods.target.averageValue
-          value: "30000m"
-
-  - it: "vector hpa created with request rate autoscaling"
-    set:
-      vector.enabled: true
-      vector.autoscaling.enabled: true
-      vector.autoscaling.type: "requestRate"
-      vector.autoscaling.targets.requestRate: "40000m"
-    template: templates/services/vector/hpa.yaml
-    asserts:
-      - isKind:
-          of: HorizontalPodAutoscaler
-      - equal:
-          path: spec.metrics[0].pods.metric.name
-          value: "nginx_ingress_controller_requests_rate_vector_eoapi"
-      - equal:
-          path: spec.metrics[0].pods.target.averageValue
-          value: "40000m"
-
-  - it: "multidim hpa not created when service disabled"
+  - it: "multidim scaledobject not created when service disabled"
     set:
       multidim.enabled: false
       multidim.autoscaling.enabled: true
-    template: templates/services/multidim/hpa.yaml
+    template: templates/services/multidim/scaledobject.yaml
     asserts:
       - hasDocuments:
           count: 0
 
-  - it: "multidim hpa created when enabled"
+  - it: "multidim scaledobject created when enabled"
     set:
       multidim.enabled: true
       multidim.autoscaling.enabled: true
       multidim.autoscaling.type: "cpu"
       multidim.autoscaling.targets.cpu: 80
-    template: templates/services/multidim/hpa.yaml
-    asserts:
-      - isKind:
-          of: HorizontalPodAutoscaler
-      - equal:
-          path: spec.metrics[0].resource.target.averageUtilization
-          value: 80
-
-  - it: "multidim hpa created with request rate autoscaling"
-    set:
-      multidim.enabled: true
-      multidim.autoscaling.enabled: true
-      multidim.autoscaling.type: "requestRate"
-      multidim.autoscaling.targets.requestRate: "100000m"
-    template: templates/services/multidim/hpa.yaml
-    asserts:
-      - isKind:
-          of: HorizontalPodAutoscaler
-      - equal:
-          path: spec.metrics[0].pods.metric.name
-          value: "nginx_ingress_controller_requests_rate_multidim_eoapi"
-      - equal:
-          path: spec.metrics[0].pods.target.averageValue
-          value: "100000m"
-
-  - it: "hpa scaleTargetRef points to correct deployment"
-    set:
-      stac.enabled: true
-      stac.autoscaling.enabled: true
-      stac.autoscaling.type: "cpu"
-    template: templates/services/stac/hpa.yaml
+    template: templates/services/multidim/scaledobject.yaml
     asserts:
       - equal:
           path: spec.scaleTargetRef.name
-          value: "RELEASE-NAME-stac"
+          value: "RELEASE-NAME-multidim"
       - equal:
-          path: spec.scaleTargetRef.kind
-          value: "Deployment"
+          path: spec.triggers[0].metadata.value
+          value: "80"
 
-  - it: "hpa custom replica configuration"
+  - it: "custom replica configuration"
     set:
       stac.enabled: true
       stac.autoscaling.enabled: true
       stac.autoscaling.type: "cpu"
       stac.autoscaling.minReplicas: 2
       stac.autoscaling.maxReplicas: 20
-    template: templates/services/stac/hpa.yaml
+    template: templates/services/stac/scaledobject.yaml
     asserts:
       - equal:
-          path: spec.minReplicas
+          path: spec.minReplicaCount
           value: 2
       - equal:
-          path: spec.maxReplicas
+          path: spec.maxReplicaCount
           value: 20
 
-  - it: "hpa includes proper labels"
+  - it: "behavior is passed through to the KEDA-managed HPA, including policies"
     set:
       stac.enabled: true
       stac.autoscaling.enabled: true
       stac.autoscaling.type: "cpu"
-    template: templates/services/stac/hpa.yaml
+      stac.autoscaling.behavior:
+        scaleUp:
+          stabilizationWindowSeconds: 120
+        scaleDown:
+          stabilizationWindowSeconds: 300
+          policies:
+            - type: Percent
+              value: 50
+              periodSeconds: 300
+    template: templates/services/stac/scaledobject.yaml
     asserts:
       - equal:
-          path: metadata.labels.app
-          value: "RELEASE-NAME-stac"
-
-  - it: "hpa behavior configuration applied when set"
-    set:
-      stac.enabled: true
-      stac.autoscaling.enabled: true
-      stac.autoscaling.type: "cpu"
-      stac.autoscaling.behavior.scaleUp.stabilizationWindowSeconds: 120
-      stac.autoscaling.behavior.scaleDown.stabilizationWindowSeconds: 300
-    template: templates/services/stac/hpa.yaml
-    asserts:
-      - equal:
-          path: spec.behavior.scaleUp.stabilizationWindowSeconds
+          path: spec.advanced.horizontalPodAutoscalerConfig.behavior.scaleUp.stabilizationWindowSeconds
           value: 120
       - equal:
-          path: spec.behavior.scaleDown.stabilizationWindowSeconds
-          value: 300
-
-  - it: "stac hpa production configuration with higher minReplicas"
-    set:
-      stac.enabled: true
-      stac.autoscaling.enabled: true
-      stac.autoscaling.minReplicas: 2
-      stac.autoscaling.maxReplicas: 20
-      stac.autoscaling.type: "requestRate"
-      stac.autoscaling.targets.requestRate: "50000m"
-    template: templates/services/stac/hpa.yaml
-    asserts:
-      - isKind:
-          of: HorizontalPodAutoscaler
-      - equal:
-          path: spec.minReplicas
-          value: 2
-      - equal:
-          path: spec.maxReplicas
-          value: 20
-      - equal:
-          path: spec.metrics[0].type
-          value: "Pods"
-      - equal:
-          path: spec.metrics[0].pods.target.averageValue
-          value: "50000m"
+          path: spec.advanced.horizontalPodAutoscalerConfig.behavior.scaleDown.policies[0].value
+          value: 50

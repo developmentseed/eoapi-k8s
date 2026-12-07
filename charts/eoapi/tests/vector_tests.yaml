@@ -6,7 +6,7 @@ templates:
   - templates/services/vector/deployment.yaml
   - templates/services/vector/configmap.yaml
   - templates/services/vector/service.yaml
-  - templates/services/vector/hpa.yaml
+  - templates/services/vector/scaledobject.yaml
 tests:
   - it: "vector deployment defaults"
     set:

@@ -6,7 +6,7 @@ templates:
   - templates/services/multidim/deployment.yaml
   - templates/services/multidim/configmap.yaml
   - templates/services/multidim/service.yaml
-  - templates/services/multidim/hpa.yaml
+  - templates/services/multidim/scaledobject.yaml
 tests:
   - it: "multidim deployment defaults"
     set:
