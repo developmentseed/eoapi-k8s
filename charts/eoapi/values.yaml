@@ -37,8 +37,8 @@ service:
 ingress:
   # Unified ingress configuration for both nginx and traefik
   enabled: true
-  # ingressClassName: "nginx" or "traefik"
-  className: "nginx"
+  # ingressClassName: "traefik" (default) or "nginx" (retired ingress-nginx, or Traefik's Ingress NGINX provider)
+  className: "traefik"
   # Traefik only: value for the router's `entrypoints` annotation, e.g. "websecure"
   # or "web,websecure". Empty → the annotation is omitted and the router attaches to
   # all Traefik entrypoints (Traefik's default). Note "web" is conventionally the
@@ -359,7 +359,7 @@ raster:
     minReplicas: 1
     maxReplicas: 10
     # `type`: "cpu" || "requestRate" || "both"
-    type: "requestRate"
+    type: "cpu"
     behavior:
       scaleDown:
         stabilizationWindowSeconds: 60
@@ -447,7 +447,7 @@ multidim:
     minReplicas: 1
     maxReplicas: 10
     # `type`: "cpu" || "requestRate" || "both"
-    type: "requestRate"
+    type: "cpu"
     behavior:
       scaleDown:
         stabilizationWindowSeconds: 60
@@ -525,7 +525,7 @@ stac:
     minReplicas: 1
     maxReplicas: 10
     # `type`: "cpu" || "requestRate" || "both"
-    type: "requestRate"
+    type: "cpu"
     behavior:
       scaleDown:
         stabilizationWindowSeconds: 60
@@ -669,7 +669,7 @@ vector:
     minReplicas: 1
     maxReplicas: 10
     # `type`: "cpu" || "requestRate" || "both"
-    type: "requestRate"
+    type: "cpu"
     behavior:
       scaleDown:
         stabilizationWindowSeconds: 60

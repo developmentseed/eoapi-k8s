@@ -40,7 +40,7 @@ The ingress configuration in `values.yaml`:
 ```yaml
 ingress:
   enabled: true
-  className: "nginx"  # or "traefik", or any ingress controller
+  className: "traefik"  # default; or "nginx", or any ingress controller
   rootPath: ""        # Root path for doc server
   host: ""            # Single host (or use hosts array)
   hosts: []           # Multiple hosts (takes precedence over host)
@@ -142,7 +142,7 @@ Coming from ingress-nginx, note that:
 
 #### Existing ingress-nginx clusters
 
-With `className: "nginx"` the chart rewrites paths through `nginx.ingress.kubernetes.io/*` annotations. Serve them with Traefik's [Ingress NGINX provider](https://doc.traefik.io/traefik/reference/install-configuration/providers/kubernetes/kubernetes-ingress-nginx/) rather than ingress-nginx: it reads [most of these annotations](https://doc.traefik.io/traefik/reference/routing-configuration/kubernetes/ingress-nginx/), so existing clusters keep their class and their own `ingress.annotations`. F5's NGINX Ingress Controller ignores these annotations, so the chart's path rewriting does not work with it.
+The chart defaults to `className: "traefik"`, so set `className: "nginx"` explicitly to keep serving the `nginx` class. With `className: "nginx"` the chart rewrites paths through `nginx.ingress.kubernetes.io/*` annotations. Serve them with Traefik's [Ingress NGINX provider](https://doc.traefik.io/traefik/reference/install-configuration/providers/kubernetes/kubernetes-ingress-nginx/) rather than ingress-nginx: it reads [most of these annotations](https://doc.traefik.io/traefik/reference/routing-configuration/kubernetes/ingress-nginx/), so existing clusters keep their class and their own `ingress.annotations`. F5's NGINX Ingress Controller ignores these annotations, so the chart's path rewriting does not work with it.
 
 ```yaml
 ingress:

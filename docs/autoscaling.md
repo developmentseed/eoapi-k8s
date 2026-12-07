@@ -26,11 +26,10 @@ monitoring:
     enabled: true   # Required for CPU scaling
 ```
 
-> **With Traefik, use `type: "cpu"`.** Request-rate scaling (`requestRate`, the chart default, and
-> `both`) reads ingress-nginx's request metrics. With `ingress.className: "traefik"` the chart refuses
-> these types. Behind Traefik's Ingress NGINX provider (`className: "nginx"`) the metrics do not exist:
-> `requestRate` never scales and `both` never scales down. This includes the
-> [production profile](https://github.com/developmentseed/eoapi-k8s/blob/main/charts/eoapi/profiles/production.yaml), which uses `both`. Request-rate
+> **With Traefik, use `type: "cpu"` (the chart default).** Request-rate scaling (`requestRate` and
+> `both`) reads ingress-nginx's request metrics. With `ingress.className: "traefik"` (the chart default)
+> the chart refuses these types. Behind Traefik's Ingress NGINX provider (`className: "nginx"`) the
+> metrics do not exist: `requestRate` never scales and `both` never scales down. Request-rate
 > scaling without ingress-nginx is discussed in [#703](https://github.com/developmentseed/eoapi-k8s/issues/703).
 
 ## Configuration
@@ -46,9 +45,9 @@ stac:
     enabled: true
     minReplicas: 2
     maxReplicas: 20
-    type: "requestRate"  # Options: "cpu", "requestRate", "both"
+    type: "cpu"  # Options: "cpu", "requestRate", "both"
     targets:
-      requestRate: 50000m  # 50 requests/second
+      cpu: 75
 ```
 
 ## Concurrency settings

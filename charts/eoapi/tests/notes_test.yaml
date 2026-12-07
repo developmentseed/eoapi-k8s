@@ -2,14 +2,14 @@ suite: NOTES.txt tests
 templates:
   - templates/NOTES.txt
 tests:
-  - it: warns about the retired ingress-nginx controller with the default className
+  - it: warns about the retired ingress-nginx controller with className nginx
+    set:
+      ingress.className: nginx
     asserts:
       - matchRegexRaw:
           pattern: "WARNING: ingress.className=nginx"
 
-  - it: does not warn with className traefik
-    set:
-      ingress.className: traefik
+  - it: does not warn with the default className (traefik)
     asserts:
       - notMatchRegexRaw:
           pattern: "ingress-nginx"
