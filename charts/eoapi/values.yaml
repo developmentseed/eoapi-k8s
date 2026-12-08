@@ -385,7 +385,7 @@ raster:
       # matches `type` value above unless `type: "both"` is selected
       cpu: 75
       # requests/second per pod (ingress request rate divided by the replica count)
-      # watch actual/target with `kubectl get hpa keda-hpa-<release>-<service>`
+      # watch actual/target with `kubectl get hpa <release>-<service>-hpa`
       requestRate: 100
     # Custom PromQL returning the service's total requests/second. Empty: derived from ingress.className
     requestRateQuery: ""
@@ -473,7 +473,7 @@ multidim:
       # matches `type` value above unless `type: "both"` is selected
       cpu: 75
       # requests/second per pod (ingress request rate divided by the replica count)
-      # watch actual/target with `kubectl get hpa keda-hpa-<release>-<service>`
+      # watch actual/target with `kubectl get hpa <release>-<service>-hpa`
       requestRate: 100
     # Custom PromQL returning the service's total requests/second. Empty: derived from ingress.className
     requestRateQuery: ""
@@ -551,7 +551,7 @@ stac:
       # matches `type` value above unless `type: "both"` is selected
       cpu: 75
       # requests/second per pod (ingress request rate divided by the replica count)
-      # watch actual/target with `kubectl get hpa keda-hpa-<release>-<service>`
+      # watch actual/target with `kubectl get hpa <release>-<service>-hpa`
       requestRate: 100
     # Custom PromQL returning the service's total requests/second. Empty: derived from ingress.className
     requestRateQuery: ""
@@ -695,7 +695,7 @@ vector:
       # matches `type` value above unless `type: "both"` is selected
       cpu: 75
       # requests/second per pod (ingress request rate divided by the replica count)
-      # watch actual/target with `kubectl get hpa keda-hpa-<release>-<service>`
+      # watch actual/target with `kubectl get hpa <release>-<service>-hpa`
       requestRate: 100
     # Custom PromQL returning the service's total requests/second. Empty: derived from ingress.className
     requestRateQuery: ""

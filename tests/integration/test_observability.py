@@ -249,10 +249,10 @@ class TestAutoscalingIntegration:
 
         # KEDA creates one HPA per ScaledObject
         expected_hpas = [
-            f"keda-hpa-{release}-multidim",
-            f"keda-hpa-{release}-raster",
-            f"keda-hpa-{release}-stac",
-            f"keda-hpa-{release}-vector",
+            f"{release}-multidim-hpa",
+            f"{release}-raster-hpa",
+            f"{release}-stac-hpa",
+            f"{release}-vector-hpa",
         ]
 
         found_hpas = {hpa["metadata"]["name"] for hpa in hpas}

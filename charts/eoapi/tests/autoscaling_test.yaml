@@ -49,6 +49,12 @@ tests:
       - equal:
           path: spec.minReplicaCount
           value: 1
+      - equal:
+          path: spec.advanced.horizontalPodAutoscalerConfig.name
+          value: "RELEASE-NAME-stac-hpa"
+      - equal:
+          path: metadata.annotations["scaledobject.keda.sh/transfer-hpa-ownership"]
+          value: "true"
       - lengthEqual:
           path: spec.triggers
           count: 1
@@ -210,3 +216,23 @@ tests:
       - equal:
           path: spec.advanced.horizontalPodAutoscalerConfig.behavior.scaleDown.policies[0].value
           value: 50
+
+  - it: "legacy milli-unit requestRate strings are converted to requests/second"
+    set:
+      stac.enabled: true
+      stac.autoscaling.enabled: true
+      stac.autoscaling.type: "requestRate"
+      stac.autoscaling.targets.requestRate: "100000m"
+      raster.enabled: true
+      raster.autoscaling.enabled: true
+      raster.autoscaling.type: "requestRate"
+      raster.autoscaling.targets.requestRate: "1500m"
+    asserts:
+      - equal:
+          path: spec.triggers[0].metadata.threshold
+          value: "100"
+        template: templates/services/stac/scaledobject.yaml
+      - equal:
+          path: spec.triggers[0].metadata.threshold
+          value: "1.5"
+        template: templates/services/raster/scaledobject.yaml

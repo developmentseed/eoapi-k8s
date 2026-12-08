@@ -1134,9 +1134,11 @@
                   "description": "CPU utilization target"
                 },
                 "requestRate": {
-                  "type": "number",
-                  "exclusiveMinimum": 0,
-                  "description": "Request rate target in requests/second per pod"
+                  "oneOf": [
+                    { "type": "number", "exclusiveMinimum": 0 },
+                    { "type": "string", "pattern": "^[0-9]+m$" }
+                  ],
+                  "description": "Request rate target in requests/second per pod. The 0.x milli-unit form (\"100000m\" = 100) is deprecated"
                 }
               }
             },

@@ -93,6 +93,18 @@ tests:
       - hasDocuments:
           count: 0
 
+  - it: accepts the deprecated milli-unit requestRate string from 0.x values
+    set:
+      gitSha: ABC123
+      keda.prometheusAddress: http://prometheus.monitoring.svc:9090
+      stac.autoscaling.enabled: true
+      stac.autoscaling.type: requestRate
+      stac.autoscaling.targets.requestRate: "100000m"
+    template: templates/core/validation.yaml
+    asserts:
+      - hasDocuments:
+          count: 0
+
   - it: fails while tools removed in 1.0 are still enabled
     set:
       gitSha: ABC123

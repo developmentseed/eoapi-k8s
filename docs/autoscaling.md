@@ -14,7 +14,7 @@ external_links:
 
 Autoscaling for eoAPI services is driven by [KEDA](https://keda.sh). For each service with
 `autoscaling.enabled: true` the chart renders a KEDA `ScaledObject`. KEDA then creates and manages
-the HorizontalPodAutoscaler (`keda-hpa-<release>-<service>`).
+the HorizontalPodAutoscaler (`<release>-<service>-hpa`).
 
 ## Prerequisites
 
@@ -45,12 +45,14 @@ Prometheus metrics, and Prometheus must scrape them. See [Request-rate query](#r
 ### Upgrading from 0.x
 
 Before 1.0, the chart created the HPAs itself and used prometheus-adapter for request rates.
-- Install KEDA before you upgrade. The upgrade deletes the old `<release>-<service>-hpa` objects,
-  and KEDA creates `keda-hpa-<release>-<service>` in their place.
+- Install KEDA before you upgrade. The chart keeps the old HPA name (`<release>-<service>-hpa`) and sets
+  `scaledobject.keda.sh/transfer-hpa-ownership`, so KEDA takes over: Helm deletes the old HPA and KEDA
+  recreates it under the same name.
 - prometheus-adapter is no longer used: request-rate scaling queries Prometheus directly, so set
   `keda.prometheusAddress`. Remove the old adapter keys as described in
   [Migrating from the bundled stack](observability.md#migrating-from-the-bundled-stack).
-- `targets.requestRate` is now plain requests/second per pod: `50000m` becomes `50`.
+- `targets.requestRate` is now plain requests/second per pod: `50000m` becomes `50`. The old `m`
+  form is still accepted (and converted) so `helm upgrade --reuse-values` works, but it is deprecated.
 
 ## Configuration
 
@@ -430,7 +432,7 @@ kubectl get scaledobject -n eoapi
 
 # HPAs created by KEDA
 kubectl get hpa -n eoapi
-kubectl describe hpa keda-hpa-eoapi-stac -n eoapi
+kubectl describe hpa eoapi-stac-hpa -n eoapi
 ```
 
 ### Check KEDA
@@ -506,7 +508,7 @@ If pods aren't scaling:
 
 1. Check HPA events:
    ```bash
-   kubectl describe hpa keda-hpa-eoapi-stac -n eoapi
+   kubectl describe hpa eoapi-stac-hpa -n eoapi
    ```
 
 2. Verify metrics are being collected:
