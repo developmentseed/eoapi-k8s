@@ -37,10 +37,9 @@ Profiles are pre-configured values files that override the default `values.yaml`
 - Complete monitoring stack (Prometheus)
 - Grafana dashboards for observability
 - STAC Browser UI
-- Custom metrics for request-rate scaling
 
 **Configuration:**
-- Autoscaling enabled (CPU and request-rate based)
+- Autoscaling enabled (CPU based)
 - Persistent storage for metrics (30 days retention)
 - Production-optimized resource allocations
 - TLS enabled by default

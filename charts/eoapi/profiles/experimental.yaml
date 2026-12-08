@@ -322,7 +322,7 @@ autoscaling:
 ######################
 ingress:
   enabled: true
-  className: "nginx"
+  className: "traefik"
   host: "localhost"
   tls:
     enabled: false

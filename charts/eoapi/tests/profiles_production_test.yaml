@@ -6,7 +6,7 @@ templates:
   - charts/grafana/templates/service.yaml
   - charts/grafana/templates/pvc.yaml
 tests:
-  - it: production profile enables stac HPA with adapter metric names
+  - it: production profile enables cpu-only stac HPA
     values:
       - ../profiles/production.yaml
     set:
@@ -18,11 +18,14 @@ tests:
       - equal:
           path: spec.minReplicas
           value: 2
+      - lengthEqual:
+          path: spec.metrics
+          count: 1
       - equal:
-          path: spec.metrics[1].pods.metric.name
-          value: nginx_ingress_controller_requests_rate_stac_eoapi
+          path: spec.metrics[0].resource.name
+          value: cpu
 
-  - it: production profile enables raster HPA with adapter metric names
+  - it: production profile enables cpu-only raster HPA
     values:
       - ../profiles/production.yaml
     set:
@@ -31,9 +34,12 @@ tests:
     asserts:
       - isKind:
           of: HorizontalPodAutoscaler
+      - lengthEqual:
+          path: spec.metrics
+          count: 1
       - equal:
-          path: spec.metrics[1].pods.metric.name
-          value: nginx_ingress_controller_requests_rate_raster_eoapi
+          path: spec.metrics[0].resource.name
+          value: cpu
 
   - it: "production profile's grafana overrides reach the grafana sub-chart"
     values:

@@ -304,7 +304,7 @@ Unified ingress configuration supporting both NGINX and Traefik:
 | **Values Key** | **Description** | **Default** | **Choices** |
 |:--------------|:----------------|:------------|:------------|
 | `ingress.enabled` | Enable ingress | true | true/false |
-| `ingress.className` | Ingress controller | "nginx" | "nginx", "traefik" |
+| `ingress.className` | Ingress controller | "traefik" | "traefik", "nginx" |
 | `ingress.entrypoints` | Traefik router entrypoints (Traefik only) | "" (all entrypoints) | e.g. `"websecure"`, `"web,websecure"`, `"web"` |
 | `ingress.host` | Ingress hostname | "" | valid hostname |
 | `ingress.rootPath` | Doc server root path | "" | valid path |
@@ -322,7 +322,7 @@ Each service (stac, raster, vector, multidim) supports:
 | `{service}.image.name` | Container image | varies | valid image |
 | `{service}.image.tag` | Image tag | varies | valid tag |
 | `{service}.autoscaling.enabled` | Enable HPA | false | true/false |
-| `{service}.autoscaling.type` | Scaling metric | "requestRate" | "cpu", "requestRate", "both" |
+| `{service}.autoscaling.type` | Scaling metric | "cpu" | "cpu", "requestRate", "both" |
 
 Example service configuration:
 ```yaml
