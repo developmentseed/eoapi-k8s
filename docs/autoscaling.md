@@ -48,6 +48,10 @@ stac:
     type: "cpu"  # Options: "cpu", "requestRate", "both"
     targets:
       cpu: 75
+  settings:
+    resources:
+      requests:
+        cpu: "500m"
 ```
 
 ## Concurrency settings
