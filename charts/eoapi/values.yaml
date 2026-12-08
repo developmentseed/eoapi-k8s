@@ -38,6 +38,7 @@ ingress:
   # Unified ingress configuration for both nginx and traefik
   enabled: true
   # ingressClassName: "traefik" (default) or "nginx" (retired ingress-nginx, or Traefik's Ingress NGINX provider)
+  # Upgrading an install that uses ingress-nginx? Set className: "nginx" explicitly.
   className: "traefik"
   # Traefik only: value for the router's `entrypoints` annotation, e.g. "websecure"
   # or "web,websecure". Empty → the annotation is omitted and the router attaches to
