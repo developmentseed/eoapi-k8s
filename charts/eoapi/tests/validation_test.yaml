@@ -16,6 +16,7 @@ tests:
 
   - it: passes when request-rate autoscaling is enabled and adapter rules match
     set:
+      ingress.className: nginx
       monitoring.prometheusAdapter.enabled: true
       gitSha: ABC123
       stac.autoscaling.enabled: true
@@ -41,6 +42,7 @@ tests:
 
   - it: fails when adapter rules omit a request-rate service metric name
     set:
+      ingress.className: nginx
       monitoring.prometheusAdapter.enabled: true
       gitSha: ABC123
       raster.autoscaling.enabled: true
@@ -64,6 +66,10 @@ tests:
       - ../profiles/production.yaml
     set:
       gitSha: ABC123
+      ingress.className: nginx
+      stac.autoscaling.type: both
+      raster.autoscaling.type: both
+      vector.autoscaling.type: both
     template: templates/core/validation.yaml
     asserts:
       - hasDocuments:

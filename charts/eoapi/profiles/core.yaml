@@ -165,7 +165,7 @@ observability:
 ######################
 ingress:
   enabled: true
-  className: "nginx"
+  className: "traefik"
   host: ""
   tls:
     enabled: false

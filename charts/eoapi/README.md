@@ -104,7 +104,7 @@ apiServices:
 # Configure ingress
 ingress:
   enabled: true
-  className: "nginx"  # or "traefik"
+  className: "traefik"  # or "nginx"
   host: "your-domain.com"  # Optional
 
 # Database options
@@ -137,7 +137,7 @@ pgstacBootstrap:
 | `postgresql.type` | Database deployment type | `postgrescluster` |
 | `postgrescluster.enabled` | Enable PostgreSQL cluster. Must be set to `false` when using external databases | `true` |
 | `ingress.enabled` | Enable ingress | `true` |
-| `ingress.className` | Ingress controller class | `nginx` |
+| `ingress.className` | Ingress controller class | `traefik` |
 | `browser.enabled` | Enable STAC Browser interface | `true` |
 | `pgstacBootstrap.enabled` | Enable database initialization | `true` |
 | `pgstacBootstrap.settings.analyze` | When to run `ANALYZE`: `off`, `afterBootstrap`, `scheduled` or `both` | `afterBootstrap` |
