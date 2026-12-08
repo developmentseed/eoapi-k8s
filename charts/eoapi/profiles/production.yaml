@@ -176,7 +176,7 @@ stac:
     enabled: true
     minReplicas: 2      # HA minimum
     maxReplicas: 20
-    type: "both"        # CPU and request rate
+    type: "cpu"
     behavior:
       scaleDown:
         stabilizationWindowSeconds: 300  # 5 minutes
@@ -184,7 +184,6 @@ stac:
         stabilizationWindowSeconds: 30
     targets:
       cpu: 70
-      requestRate: 50000m  # 50 req/sec per pod
   settings:
     resources:
       requests:
@@ -209,7 +208,7 @@ raster:
     enabled: true
     minReplicas: 2
     maxReplicas: 15
-    type: "both"
+    type: "cpu"
     behavior:
       scaleDown:
         stabilizationWindowSeconds: 300
@@ -217,7 +216,6 @@ raster:
         stabilizationWindowSeconds: 60
     targets:
       cpu: 60  # Lower due to resource intensity
-      requestRate: 30000m  # 30 req/sec per pod
   settings:
     resources:
       requests:
@@ -254,7 +252,7 @@ vector:
     enabled: true
     minReplicas: 2
     maxReplicas: 10
-    type: "both"
+    type: "cpu"
     behavior:
       scaleDown:
         stabilizationWindowSeconds: 240
@@ -262,7 +260,6 @@ vector:
         stabilizationWindowSeconds: 45
     targets:
       cpu: 75
-      requestRate: 75000m  # 75 req/sec per pod
   settings:
     resources:
       requests:
@@ -346,7 +343,7 @@ knative:
 ######################
 ingress:
   enabled: true
-  className: "nginx"
+  className: "traefik"
   host: "eoapi.example.com"  # CHANGE THIS to your domain
   tls:
     enabled: true
