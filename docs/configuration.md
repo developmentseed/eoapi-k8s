@@ -332,10 +332,13 @@ raster:
     enabled: true
     minReplicas: 2
     maxReplicas: 10
-    type: "requestRate"
+    type: "cpu"
     targets:
       cpu: 75
-      requestRate: "100000m"
+  settings:
+    resources:
+      requests:
+        cpu: "500m"
 ```
 
 ### Raster Alternate Assets
