@@ -127,7 +127,7 @@ run_deployment() {
 
     create_namespace "$NAMESPACE"
 
-    local notifier_secret="$RELEASE_NAME-db-app" db_flags="--set postgresql.type=cloudnativepg"
+    local notifier_secret="$RELEASE_NAME-db-app" db_values=$'postgresql:\n  type: cloudnativepg'
     case "$DATABASE" in
         pgo)
             # Deprecated: remove this branch and the --database option when PGO support is removed
@@ -143,7 +143,7 @@ run_deployment() {
             log_info "Waiting for PGO to be ready..."
             kubectl wait --for=condition=Available deployment/pgo --timeout=300s
             notifier_secret="$RELEASE_NAME-pguser-eoapi"
-            db_flags="--set postgresql.type=postgrescluster --set postgrescluster.enabled=true"
+            db_values=$'postgresql:\n  type: postgrescluster\npostgrescluster:\n  enabled: true'
             ;;
         cnpg)
             log_info "Installing CloudNativePG operator (chart v${CNPG_CHART_VERSION})..."
@@ -188,7 +188,10 @@ run_deployment() {
         fi
     fi
 
-    helm_cmd="$helm_cmd $db_flags"
+    # A values file, not --set, so a -f file that picks another database (e.g. external) wins
+    local db_values_file="/tmp/eoapi-db-values-${RELEASE_NAME}.yaml"
+    printf '%s\n' "$db_values" > "$db_values_file"
+    helm_cmd="$helm_cmd -f $db_values_file"
 
     # Add custom values files
     if [[ ${#VALUES_FILES[@]} -gt 0 ]]; then
@@ -291,6 +294,7 @@ EOF
     fi
 
     # Cleanup temporary files
+    rm -f "$db_values_file"
     if [[ "$testing_mode" == "true" ]] && [[ -f "/tmp/stac-auth-proxy-values-${RELEASE_NAME}.yaml" ]]; then
         rm -f "/tmp/stac-auth-proxy-values-${RELEASE_NAME}.yaml"
     fi
