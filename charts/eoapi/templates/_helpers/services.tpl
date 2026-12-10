@@ -89,18 +89,6 @@ for stac behind stac-auth-proxy that is the proxy. autoscaling.requestRateQuery 
 {{- end -}}
 
 {{/*
-Request-rate target as a plain number (requests/second per pod).
-Also accepts the deprecated milli-unit string from 0.x: "100000m" is 100.
-*/}}
-{{- define "eoapi.requestRateThreshold" -}}
-{{- if kindIs "string" . -}}
-{{- divf (trimSuffix "m" . | float64) 1000 -}}
-{{- else -}}
-{{- . -}}
-{{- end -}}
-{{- end -}}
-
-{{/*
 KEDA ScaledObject for an API service. Call with dict "root" . "service" "stac".
 KEDA creates and owns the HPA. It keeps the pre-1.0 name (<release>-<service>-hpa), and
 transfer-hpa-ownership lets KEDA adopt that HPA on upgrade instead of rejecting the ScaledObject.
@@ -141,7 +129,7 @@ spec:
       metadata:
         serverAddress: {{ $root.Values.keda.prometheusAddress | quote }}
         query: {{ include "eoapi.requestRateQuery" . | quote }}
-        threshold: {{ include "eoapi.requestRateThreshold" $autoscaling.targets.requestRate | quote }}
+        threshold: {{ $autoscaling.targets.requestRate | quote }}
     {{- end }}
 {{- end -}}
 

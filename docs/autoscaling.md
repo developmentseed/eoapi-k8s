@@ -51,8 +51,22 @@ Before 1.0, the chart created the HPAs itself and used prometheus-adapter for re
 - prometheus-adapter is no longer used: request-rate scaling queries Prometheus directly, so set
   `keda.prometheusAddress`. Remove the old adapter keys as described in
   [Migrating from the bundled stack](observability.md#migrating-from-the-bundled-stack).
-- `targets.requestRate` is now plain requests/second per pod: `50000m` becomes `50`. The old `m`
-  form is still accepted (and converted) so `helm upgrade --reuse-values` works, but it is deprecated.
+- `targets.requestRate` is now plain requests/second per pod: `50000m` becomes `50`. The old `m` form
+  is rejected, even for services that don't use request-rate scaling. Change any `m` value in your own
+  values files to a plain number (the 0.x docs examples used the `m` form).
+  - Don't upgrade with `--reuse-values`: it keeps the 0.x defaults, including `"100000m"`. Pass your
+    values with `-f`, or use `--reset-then-reuse-values` (Helm 3.14+).
+  - If you installed with the 0.x `production` profile, it set `requestRate` for you, and
+    `--reset-then-reuse-values` keeps those values, even if you add the 1.0 profile with `-f`. Either
+    pass the 1.0 profile files and your other values files with `-f` and no reuse flag (the 1.0
+    production profile scales on CPU only), or keep `--reset-then-reuse-values` and set plain numbers:
+
+    ```bash
+    helm upgrade eoapi eoapi/eoapi -n eoapi --reset-then-reuse-values \
+      --set stac.autoscaling.targets.requestRate=50 \
+      --set raster.autoscaling.targets.requestRate=30 \
+      --set vector.autoscaling.targets.requestRate=75
+    ```
 
 ## Configuration
 
