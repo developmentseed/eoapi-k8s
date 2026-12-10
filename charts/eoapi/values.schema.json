@@ -211,7 +211,8 @@
             }
           },
           "required": [
-            "name"
+            "name",
+            "tag"
           ],
           "description": "PostGIS image for the Cluster"
         },

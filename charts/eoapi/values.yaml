@@ -103,9 +103,12 @@ postgresql:
 # CloudNativePG cluster created by this chart when postgresql.type is "cloudnativepg"
 # Its name is <release>-db; the operator creates the <release>-db-app secret and <release>-db-rw service.
 cloudnativepg:
+  # tag is required, also next to a digest (name:tag@digest): CloudNativePG reads the PostgreSQL major from it
   image:
     name: ghcr.io/cloudnative-pg/postgis
     tag: "16-3.7-standard-bookworm"
+  # With 1 instance the chart turns off CloudNativePG's PodDisruptionBudget, so a node drain
+  # evicts the database (a short outage) instead of hanging
   instances: 1
   # spec.storage of the Cluster, e.g. add storageClass
   storage:

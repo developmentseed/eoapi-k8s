@@ -42,6 +42,8 @@ cloudnativepg:
     max_connections: "200"
 ```
 
+With one instance the chart turns off CloudNativePG's PodDisruptionBudget for the primary, so a node drain evicts the database (a short outage) instead of hanging. Run two or more instances to keep the database up during drains.
+
 For backups, see the [CloudNativePG docs](https://cloudnative-pg.io/documentation/current/backup/).
 
 If you enable the notifier, point it at the same secret: `eoapi-notifier.config.sources[0].config.connection.existingSecret.name: <release>-db-app`.
@@ -96,10 +98,18 @@ kubectl annotate postgrescluster "$RELEASE" -n "$NAMESPACE" helm.sh/resource-pol
 
 If you set `postgrescluster.name`, use that name instead of `$RELEASE` here and in step 7.
 
+If PGO backs up to S3, GCS or Azure, the upgrade would also delete the `pgbackrest-secret` those backups use. Keep it too:
+
+```bash
+kubectl annotate secret "$RELEASE-pgbackrest-secret" -n "$NAMESPACE" helm.sh/resource-policy=keep
+```
+
 > **ArgoCD:** the chart can't check for the PostgresCluster when ArgoCD renders it, and `helm.sh/resource-policy=keep` doesn't stop ArgoCD from pruning it. Before switching, mark the PostgresCluster so ArgoCD never prunes it (or turn off pruning for the sync):
 >
 > ```bash
 > kubectl annotate postgrescluster "$RELEASE" -n "$NAMESPACE" argocd.argoproj.io/sync-options=Prune=false
+> # only with S3, GCS or Azure backups:
+> kubectl annotate secret "$RELEASE-pgbackrest-secret" -n "$NAMESPACE" argocd.argoproj.io/sync-options=Prune=false
 > ```
 >
 > `values/argocd.yaml` sets this annotation too, so an app that has already synced with this chart version on PGO carries it.
@@ -152,6 +162,9 @@ spec:
   containers:
     - name: pgstac-copy
       image: ghcr.io/stac-utils/pgstac-pypgstac:v0.10.2
+      resources:
+        requests:
+          ephemeral-storage: 10Gi  # at least the size of the dump, see below
       command: ["/bin/sh", "-c"]
       args:
         - |
@@ -175,6 +188,8 @@ EOF
 kubectl wait pod/pgstac-copy -n "$NAMESPACE" --for=jsonpath='{.status.phase}'=Succeeded --timeout=1h
 kubectl logs pgstac-copy -n "$NAMESPACE"
 ```
+
+The dump is written inside the pod, so the pod requests ephemeral storage for it. Size the request from the database on the PGO primary, `SELECT pg_size_pretty(pg_database_size('eoapi'));`: the dump is compressed and usually smaller.
 
 The `DROP SCHEMA` removes the empty pgstac schema that the upgrade created. A `transaction_timeout` error in the log is expected: the image's PostgreSQL 17 tools set it and PostgreSQL 16 ignores it. Any other `pg_restore: error` line means the copy is incomplete, even though `pgstac_restore` ends with "Restore complete." and the pod reports Succeeded. If the pod fails, fix the cause and rerun it: it starts from a fresh dump each time. If it stopped during the restore, first drop the event trigger it leaves behind: `DROP EVENT TRIGGER IF EXISTS _pgstac_restore_fix_sp;`.
 
@@ -210,6 +225,7 @@ When you are satisfied, delete the old cluster (this deletes its volumes) and, i
 
 ```bash
 kubectl delete postgrescluster "$RELEASE" -n "$NAMESPACE"
+kubectl delete secret "$RELEASE-pgbackrest-secret" -n "$NAMESPACE" --ignore-not-found
 helm uninstall pgo
 ```
 

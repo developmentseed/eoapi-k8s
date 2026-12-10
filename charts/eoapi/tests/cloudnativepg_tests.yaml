@@ -26,6 +26,31 @@ tests:
           path: spec.bootstrap.initdb.postInitApplicationSQL
           content: CREATE EXTENSION IF NOT EXISTS postgis;
 
+  - it: turns off the primary PodDisruptionBudget with a single instance
+    template: templates/database/cloudnativepg/cluster.yaml
+    asserts:
+      - equal:
+          path: spec.enablePDB
+          value: false
+
+  - it: keeps the PodDisruptionBudget with replicas
+    template: templates/database/cloudnativepg/cluster.yaml
+    set:
+      cloudnativepg.instances: 2
+    asserts:
+      - equal:
+          path: spec.enablePDB
+          value: true
+
+  - it: keeps the image tag next to a digest
+    template: templates/database/cloudnativepg/cluster.yaml
+    set:
+      cloudnativepg.image.digest: sha256:c418b38692ac50435ec4a0bdffa38fe545ffdcc0ffd55056a43c83e3d13ac806
+    asserts:
+      - equal:
+          path: spec.imageName
+          value: ghcr.io/cloudnative-pg/postgis:16-3.7-standard-bookworm@sha256:c418b38692ac50435ec4a0bdffa38fe545ffdcc0ffd55056a43c83e3d13ac806
+
   - it: does not render the Cluster for the deprecated Crunchy operator
     template: templates/database/cloudnativepg/cluster.yaml
     set:

@@ -127,8 +127,22 @@ run_deployment() {
 
     create_namespace "$NAMESPACE"
 
+    # A -f file that selects an external database brings its own; the last file setting the type wins, as in Helm
+    local db_choice="$DATABASE" values_file db_type
+    if [[ ${#VALUES_FILES[@]} -gt 0 ]]; then
+        check_requirements yq || return 1
+        for values_file in "${VALUES_FILES[@]}"; do
+            db_type=$(yq -r '.postgresql.type // ""' "$values_file" 2>/dev/null) || db_type=""
+            if [[ $db_type == external-* ]]; then db_choice=external; elif [[ -n $db_type ]]; then db_choice="$DATABASE"; fi
+        done
+    fi
+
     local notifier_secret="$RELEASE_NAME-db-app" db_values=$'postgresql:\n  type: cloudnativepg'
-    case "$DATABASE" in
+    case "$db_choice" in
+        external)
+            log_info "Values select an external database: no operator install; set the notifier's existingSecret in your values"
+            notifier_secret=""
+            ;;
         pgo)
             # Deprecated: remove this branch and the --database option when PGO support is removed
             log_info "Installing PostgreSQL Operator v${PGO_VERSION}..."
@@ -206,8 +220,10 @@ run_deployment() {
         done
     fi
 
-    helm_cmd="$helm_cmd --set eoapi-notifier.config.sources[0].type=pgstac"
-    helm_cmd="$helm_cmd --set eoapi-notifier.config.sources[0].config.connection.existingSecret.name=$notifier_secret"
+    if [[ -n "$notifier_secret" ]]; then
+        helm_cmd="$helm_cmd --set eoapi-notifier.config.sources[0].type=pgstac"
+        helm_cmd="$helm_cmd --set eoapi-notifier.config.sources[0].config.connection.existingSecret.name=$notifier_secret"
+    fi
 
     # Set UPSTREAM_URL and OIDC_DISCOVERY_URL dynamically for stac-auth-proxy when testing mode is enabled
     # Testing mode enables stac-auth-proxy, so we need to set the correct service names

@@ -72,6 +72,10 @@ The eoAPI CLI provides a unified interface for all operations:
 # Deploy with custom values (alternative to --profile)
 ./eoapi-cli deployment run -f charts/eoapi/profiles/local/minikube.yaml
 
+# Values that set postgresql.type: external-* skip the operator install;
+# they must also set the notifier's existingSecret (needs yq)
+./eoapi-cli deployment run --profile k3d -f my-external-db.yaml
+
 # Debug deployment
 ./eoapi-cli deployment debug
 ```

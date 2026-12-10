@@ -14,7 +14,10 @@ metadata:
   {{- end }}
 spec:
   instances: {{ .Values.cloudnativepg.instances }}
-  imageName: {{ include "eoapi.containerImage" .Values.cloudnativepg.image }}
+  # The primary's PodDisruptionBudget blocks node drains when there is no replica to fail over to
+  enablePDB: {{ gt (int .Values.cloudnativepg.instances) 1 }}
+  # CloudNativePG reads the PostgreSQL major from the tag, so keep it next to a digest
+  imageName: {{ .Values.cloudnativepg.image.name }}:{{ .Values.cloudnativepg.image.tag }}{{ with .Values.cloudnativepg.image.digest }}@{{ . }}{{ end }}
   storage:
     {{- toYaml .Values.cloudnativepg.storage | nindent 4 }}
   {{- with .Values.cloudnativepg.resources }}
