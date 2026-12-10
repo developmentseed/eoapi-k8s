@@ -27,9 +27,6 @@ postgrescluster:
           - "host all all 0.0.0.0/0 md5"
         parameters:
           shared_preload_libraries: pg_stat_statements, auto_explain
-  databaseInitSQL:
-    key: initdb.sql
-    name: initdb
   instances:
     - name: eoapi
       replicas: 1
