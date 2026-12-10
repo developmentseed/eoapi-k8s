@@ -39,7 +39,7 @@ With `postgresql.type: "cloudnativepg"` the chart creates a [CloudNativePG](clou
 
 | **Values Key** | **Description** | **Default** | **Choices** |
 |:--------------|:----------------|:------------|:------------|
-| `cloudnativepg.image` | PostGIS image | `ghcr.io/cloudnative-pg/postgis:16-3.5` | CloudNativePG PostGIS images |
+| `cloudnativepg.image` | PostGIS image | `ghcr.io/cloudnative-pg/postgis:16-3.7-standard-bookworm` | CloudNativePG PostGIS images |
 | `cloudnativepg.instances` | Number of PostgreSQL instances (primary plus replicas) | 1 | 1 or more |
 | `cloudnativepg.storage` | `spec.storage` of the cluster, e.g. `size`, `storageClass` | `size: 10Gi` | |
 | `cloudnativepg.resources` | CPU and memory of each instance | `{}` | |

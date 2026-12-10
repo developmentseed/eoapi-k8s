@@ -28,10 +28,10 @@ helm upgrade --install cnpg cloudnative-pg \
   --namespace cnpg-system --create-namespace --wait
 
 # Install eoAPI with core profile (stable services only)
-helm install eoapi eoapi/eoapi -f profiles/core.yaml
+helm install eoapi eoapi/eoapi -f profiles/core.yaml --set postgresql.type=cloudnativepg
 
 # Or install with all features for development
-helm install eoapi eoapi/eoapi -f profiles/experimental.yaml
+helm install eoapi eoapi/eoapi -f profiles/experimental.yaml --set postgresql.type=cloudnativepg
 ```
 
 ## Prerequisites
@@ -67,23 +67,25 @@ Use pre-configured profiles for common deployment scenarios:
 
 ```bash
 # Production deployment with stable services only
-helm install eoapi eoapi/eoapi -f profiles/core.yaml
+helm install eoapi eoapi/eoapi -f profiles/core.yaml --set postgresql.type=cloudnativepg
 
 # Full production with autoscaling and observability
-helm install eoapi eoapi/eoapi -f profiles/production.yaml
+helm install eoapi eoapi/eoapi -f profiles/production.yaml --set postgresql.type=cloudnativepg
 
 # Development with all features enabled
-helm install eoapi eoapi/eoapi -f profiles/experimental.yaml
+helm install eoapi eoapi/eoapi -f profiles/experimental.yaml --set postgresql.type=cloudnativepg
 
 # Local k3s development
 helm install eoapi eoapi/eoapi \
   -f profiles/experimental.yaml \
-  -f profiles/local/k3s.yaml
+  -f profiles/local/k3s.yaml \
+  --set postgresql.type=cloudnativepg
 
 # Local minikube development
 helm install eoapi eoapi/eoapi \
   -f profiles/experimental.yaml \
-  -f profiles/local/minikube.yaml
+  -f profiles/local/minikube.yaml \
+  --set postgresql.type=cloudnativepg
 ```
 
 See [profiles/README.md](./profiles/README.md) for detailed profile documentation.

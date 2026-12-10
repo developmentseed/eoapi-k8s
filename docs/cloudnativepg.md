@@ -50,6 +50,8 @@ If you enable the notifier, point it at the same secret: `eoapi-notifier.config.
 
 `postgresql.type` has no default, so an upgrade that doesn't set it fails with `postgresql.type is required`. That gives you the choice: keep the Crunchy operator for now, or migrate.
 
+When the PGO CRD is installed, the upgrade check lists the PostgresClusters in the release namespace, so the account running `helm upgrade` needs `list` on `postgresclusters.postgres-operator.crunchydata.com` there.
+
 ## Keeping the Crunchy operator (PGO)
 
 To stay on PGO for now, set:
@@ -61,11 +63,15 @@ postgrescluster:
   enabled: true
 ```
 
+If you deploy with one of the chart's profiles, also copy its `postgrescluster:` block from the [0.18.2 profiles](https://github.com/developmentseed/eoapi-k8s/tree/eoapi-0.18.2/charts/eoapi/profiles) into your values. The profiles no longer carry PGO settings, so without it PGO applies the chart defaults: replicas and resources change, and a different instance name (the minikube profile uses `postgres`) replaces the instance and its data.
+
 The install notes then show a deprecation warning. PGO support will be removed in a future release.
 
 ## Migrating from the Crunchy operator (PGO)
 
 The migration copies the `pgstac` schema into a new CloudNativePG cluster, using `pg_dump` and [`pgstac_restore`](https://github.com/stac-utils/pgstac/blob/v0.9.12/docs/src/pgstac.md#restoring-with-pgstac_restore). Don't use CloudNativePG's built-in import: it runs `pg_restore`, which fails on pgstac dumps.
+
+Coming from chart 0.17.x, upgrade to 0.18.x on PGO first.
 
 Plan a maintenance window. From step 4 until step 5 finishes, eoAPI serves the new, empty database, and writes made in that time are lost.
 
@@ -88,7 +94,15 @@ Upgrading without `postgresql.type: postgrescluster` makes Helm delete the Postg
 kubectl annotate postgrescluster "$RELEASE" -n "$NAMESPACE" helm.sh/resource-policy=keep
 ```
 
-> **ArgoCD:** the chart can't check for the PostgresCluster when ArgoCD renders it. Before switching, annotate the PostgresCluster with `argocd.argoproj.io/sync-options: Delete=false` (or turn off pruning for the sync).
+If you set `postgrescluster.name`, use that name instead of `$RELEASE` here and in step 7.
+
+> **ArgoCD:** the chart can't check for the PostgresCluster when ArgoCD renders it, and `helm.sh/resource-policy=keep` doesn't stop ArgoCD from pruning it. Before switching, mark the PostgresCluster so ArgoCD never prunes it (or turn off pruning for the sync):
+>
+> ```bash
+> kubectl annotate postgrescluster "$RELEASE" -n "$NAMESPACE" argocd.argoproj.io/sync-options=Prune=false
+> ```
+>
+> `values/argocd.yaml` sets this annotation too, so an app that has already synced with this chart version on PGO carries it.
 
 ### 3. Update your values
 
@@ -102,6 +116,8 @@ kubectl annotate postgrescluster "$RELEASE" -n "$NAMESPACE" helm.sh/resource-pol
   | `instances[0].dataVolumeClaimSpec.storageClassName` | `storage.storageClass` |
   | `instances[0].resources` | `resources` |
   | `patroni.dynamicConfiguration.postgresql.parameters` | `parameters` |
+
+  CloudNativePG rejects parameters it manages itself, such as `shared_preload_libraries`, and values that are not strings: leave those out and quote the rest (`max_connections: "200"`).
 
 - If you use the notifier, change its secret from `<release>-pguser-eoapi` to `<release>-db-app`.
 
@@ -160,7 +176,7 @@ kubectl wait pod/pgstac-copy -n "$NAMESPACE" --for=jsonpath='{.status.phase}'=Su
 kubectl logs pgstac-copy -n "$NAMESPACE"
 ```
 
-The `DROP SCHEMA` removes the empty pgstac schema that the upgrade created. A `transaction_timeout` error in the log is expected: the image's PostgreSQL 17 tools set it and PostgreSQL 16 ignores it. If the pod fails, fix the cause and rerun it: it starts from a fresh dump each time.
+The `DROP SCHEMA` removes the empty pgstac schema that the upgrade created. A `transaction_timeout` error in the log is expected: the image's PostgreSQL 17 tools set it and PostgreSQL 16 ignores it. Any other `pg_restore: error` line means the copy is incomplete, even though `pgstac_restore` ends with "Restore complete." and the pod reports Succeeded. If the pod fails, fix the cause and rerun it: it starts from a fresh dump each time. If it stopped during the restore, first drop the event trigger it leaves behind: `DROP EVENT TRIGGER IF EXISTS _pgstac_restore_fix_sp;`.
 
 Then remove the pod and turn superuser access off again:
 
@@ -188,9 +204,13 @@ SELECT pgstac.get_version(),
 
 ### 7. Remove PGO
 
+The copy covers only the `pgstac` schema. If you serve your own tables through `/vector`, copy them to CloudNativePG before this step.
+
 When you are satisfied, delete the old cluster (this deletes its volumes) and, if nothing else uses it, the operator:
 
 ```bash
 kubectl delete postgrescluster "$RELEASE" -n "$NAMESPACE"
 helm uninstall pgo
 ```
+
+With ArgoCD, the app stays `OutOfSync` until the PostgresCluster is deleted.

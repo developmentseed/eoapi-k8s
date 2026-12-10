@@ -5,6 +5,8 @@ cloudnativepg:
 postgrescluster:
   postgresClusterAnnotations:
     argocd.argoproj.io/sync-wave: "-7"
+    # Never prune the PostgresCluster: PGO deletes its volumes with it (see docs/cloudnativepg.md)
+    argocd.argoproj.io/sync-options: Prune=false
 
 knative:
   cloudEventsSink:

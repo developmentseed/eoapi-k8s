@@ -15,10 +15,10 @@
 ######################
 # DATABASE
 ######################
-# Production PostgreSQL configuration
-postgresql:
-  type: "cloudnativepg"
+# postgresql.type is required and not set here: choose it at install time
+# (cloudnativepg for new installs; for releases on the Crunchy operator see docs/cloudnativepg.md).
 
+# Production PostgreSQL configuration
 cloudnativepg:
   instances: 2  # High availability
   storage:

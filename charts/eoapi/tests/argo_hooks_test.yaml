@@ -57,6 +57,18 @@ tests:
           content:
             argocd.argoproj.io/sync-wave: "-7"
 
+  - it: PGO PostgresCluster is never pruned
+    template: charts/postgrescluster/templates/postgres.yaml
+    set:
+      postgresql.type: postgrescluster
+      postgrescluster.enabled: true
+    asserts:
+      - isSubset:
+          path: metadata.annotations
+          content:
+            argocd.argoproj.io/sync-wave: "-7"
+            argocd.argoproj.io/sync-options: Prune=false
+
   - it: Pgstacbootstrap - job
     set:
       postgresql.type: postgrescluster

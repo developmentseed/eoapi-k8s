@@ -59,6 +59,16 @@ tests:
       - failedTemplate:
           errorPattern: "postgresql.type is required"
 
+  - it: fails when a profile is used without postgresql.type
+    template: templates/core/validation.yaml
+    values:
+      - ../profiles/production.yaml
+    set:
+      postgresql.type: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: "postgresql.type is required"
+
   - it: fails when postgrescluster is also enabled
     template: templates/core/validation.yaml
     set:
@@ -90,9 +100,52 @@ tests:
           metadata:
             name: eoapi
             namespace: eoapi
+            annotations:
+              meta.helm.sh/release-name: eoapi
     asserts:
       - failedTemplate:
           errorPattern: "would delete it and its data"
+
+  - it: refuses the upgrade when the PostgresCluster has a custom name the new values dropped
+    template: templates/core/validation.yaml
+    release:
+      name: eoapi
+      namespace: eoapi
+      upgrade: true
+    capabilities: *pgoCaps
+    kubernetesProvider:
+      scheme: *pgoScheme
+      objects:
+        - apiVersion: postgres-operator.crunchydata.com/v1beta1
+          kind: PostgresCluster
+          metadata:
+            name: pgstac
+            namespace: eoapi
+            annotations:
+              meta.helm.sh/release-name: eoapi
+    asserts:
+      - failedTemplate:
+          errorPattern: "PostgresCluster 'pgstac'"
+
+  - it: ignores a PostgresCluster of another release
+    template: templates/core/validation.yaml
+    release:
+      name: eoapi
+      namespace: eoapi
+      upgrade: true
+    capabilities: *pgoCaps
+    kubernetesProvider:
+      scheme: *pgoScheme
+      objects:
+        - apiVersion: postgres-operator.crunchydata.com/v1beta1
+          kind: PostgresCluster
+          metadata:
+            name: other
+            namespace: eoapi
+            annotations:
+              meta.helm.sh/release-name: other
+    asserts:
+      - notFailedTemplate: {}
 
   - it: allows the upgrade once the PostgresCluster is kept
     template: templates/core/validation.yaml
@@ -110,6 +163,7 @@ tests:
             name: eoapi
             namespace: eoapi
             annotations:
+              meta.helm.sh/release-name: eoapi
               helm.sh/resource-policy: keep
     asserts:
       - notFailedTemplate: {}

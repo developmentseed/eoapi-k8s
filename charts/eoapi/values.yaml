@@ -105,7 +105,7 @@ postgresql:
 cloudnativepg:
   image:
     name: ghcr.io/cloudnative-pg/postgis
-    tag: "16-3.5"
+    tag: "16-3.7-standard-bookworm"
   instances: 1
   # spec.storage of the Cluster, e.g. add storageClass
   storage:

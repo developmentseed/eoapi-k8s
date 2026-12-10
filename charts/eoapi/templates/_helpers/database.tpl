@@ -333,14 +333,17 @@ Refuse an upgrade that would make Helm delete this release's PGO PostgresCluster
 (and with it, its data) unless it is annotated helm.sh/resource-policy=keep.
 lookup returns nothing under helm template and ArgoCD, so this only guards helm upgrade.
 lookup fails when the PostgresCluster CRD is missing, hence the Capabilities check.
+The PostgresCluster is found by its Helm release annotation, not by postgrescluster.name,
+because the new values may no longer carry the name it was installed with.
 */}}
 {{- define "eoapi.validatePgoUpgrade" -}}
 {{- $pgoApi := "postgres-operator.crunchydata.com/v1beta1/PostgresCluster" }}
 {{- if and .Release.IsUpgrade .Values.postgresql.type (ne .Values.postgresql.type "postgrescluster") (.Capabilities.APIVersions.Has $pgoApi) }}
-  {{- $name := .Values.postgrescluster.name | default .Release.Name }}
-  {{- $pgo := lookup "postgres-operator.crunchydata.com/v1beta1" "PostgresCluster" .Release.Namespace $name }}
-  {{- if and $pgo (ne (dig "metadata" "annotations" "helm.sh/resource-policy" "" $pgo) "keep") }}
-    {{- fail (printf "This release has a Crunchy PostgresCluster '%s'. Upgrading with postgresql.type '%s' would delete it and its data. Set postgresql.type to 'postgrescluster' and postgrescluster.enabled to true to keep it, or follow docs/cloudnativepg.md to migrate." $name .Values.postgresql.type) }}
+  {{- $list := lookup "postgres-operator.crunchydata.com/v1beta1" "PostgresCluster" .Release.Namespace "" }}
+  {{- range $pgo := ($list.items | default list) }}
+    {{- if and (eq (dig "metadata" "annotations" "meta.helm.sh/release-name" "" $pgo) $.Release.Name) (ne (dig "metadata" "annotations" "helm.sh/resource-policy" "" $pgo) "keep") }}
+      {{- fail (printf "This release has a Crunchy PostgresCluster '%s'. Upgrading with postgresql.type '%s' would delete it and its data. Set postgresql.type to 'postgrescluster' and postgrescluster.enabled to true to keep it, or follow docs/cloudnativepg.md to migrate." $pgo.metadata.name $.Values.postgresql.type) }}
+    {{- end }}
   {{- end }}
 {{- end }}
 {{- end }}

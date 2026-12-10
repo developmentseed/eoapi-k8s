@@ -73,6 +73,18 @@
       "addLabels": ["manual-review"]
     },
     {
+      "description": "CloudNativePG PostGIS image tags are <postgres major>-<postgis major.minor>-<flavor>: docker versioning would treat the PostGIS part as a fixed suffix and only offer PostgreSQL majors",
+      "matchPackageNames": ["ghcr.io/cloudnative-pg/postgis"],
+      "versioning": "regex:^(?<major>\\d+)-(?<minor>\\d+)\\.(?<patch>\\d+)-(?<compatibility>.+)$"
+    },
+    {
+      "description": "A PostgreSQL major in the PostGIS image is a CloudNativePG major upgrade: approve from the Dependency Dashboard",
+      "matchPackageNames": ["ghcr.io/cloudnative-pg/postgis"],
+      "matchUpdateTypes": ["major"],
+      "dependencyDashboardApproval": true,
+      "addLabels": ["manual-review"]
+    },
+    {
       "description": "Offer each kubectl minor separately, so a one-minor step can be approved",
       "matchPackageNames": ["alpine/kubectl"],
       "separateMultipleMinor": true

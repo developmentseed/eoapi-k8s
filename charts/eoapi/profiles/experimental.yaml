@@ -10,10 +10,10 @@
 ######################
 # DATABASE
 ######################
-# Database configuration optimized for development
-postgresql:
-  type: "cloudnativepg"
+# postgresql.type is required and not set here: choose it at install time
+# (cloudnativepg for new installs; for releases on the Crunchy operator see docs/cloudnativepg.md).
 
+# Database configuration optimized for development
 cloudnativepg:
   storage:
     size: 5Gi
