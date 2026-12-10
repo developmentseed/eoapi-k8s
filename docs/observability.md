@@ -31,6 +31,9 @@ testing: a small chart with Prometheus, prometheus-adapter, Grafana and the Knat
 point, or take a tool's block from `values.yaml` for your own release:
 
 ```bash
+helm repo add knative https://knative.github.io/operator
+helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
+helm repo add grafana-community https://grafana-community.github.io/helm-charts
 helm dependency build scripts/stack
 helm upgrade --install eoapi-stack scripts/stack -n eoapi
 
@@ -315,21 +318,75 @@ metrics-server, Grafana and the Knative operator as subcharts. These keys are go
 `grafana`, `metrics-server`, `knative.enabled`, `knative.version`, `knative.jobs`
 and `knative-operator`.
 
-Upgrading deletes the resources those subcharts created, including the Prometheus
-and Grafana PVCs (and their data). The old release also owns cluster-wide objects
-(such as the `v1beta1.custom.metrics.k8s.io` APIService), so install the replacements
-after the upgrade:
+Upgrading deletes the resources those subcharts created: the Prometheus and Grafana
+PVCs (and their data), the cluster-wide `v1beta1.metrics.k8s.io` and
+`v1beta1.custom.metrics.k8s.io` APIServices (HPAs stop scaling until metrics-server, and for
+request-rate HPAs prometheus-adapter, is back) and the Knative operator with its CRDs, which
+leaves `KnativeServing`/`KnativeEventing` stuck in `Terminating`. This also applies if you enabled the tools through the 0.x `production` or
+`experimental` profile: the 1.0 profiles no longer set those keys. Before upgrading, with the
+old release still installed (examples use release and namespace `eoapi`):
 
-1. To keep metrics and dashboards data, set the reclaim policy of the Prometheus and
-   Grafana PersistentVolumes to `Retain` before upgrading, then point the new releases
-   at them (`server.persistentVolume.existingClaim` / `persistence.existingClaim`
-   with a new PVC bound to the old volume).
-2. If you used the notifier's CloudEvents sink: the upgrade removes the bundled Knative
-   operator, its CRDs and your `KnativeServing`/`KnativeEventing`, which tears Knative down.
-   Reinstall it afterwards (for example the `knative-operator` in [`scripts/stack/`](../scripts/stack/)
-   plus [`scripts/stack/knative.yaml`](../scripts/stack/knative.yaml)), then run `helm upgrade`
-   on eoAPI again: the sink and SinkBinding are rendered only when the Knative CRDs exist.
-3. Install the replacements (see [above](#installing-the-stack-alongside-eoapi)).
+1. Keep the Prometheus and Grafana volumes, and the Grafana admin secret (Grafana keeps
+   the admin password stored on its volume). Helm does not delete objects annotated
+   `helm.sh/resource-policy=keep`, so the PVCs stay bound with their data. Leave the
+   annotation on:
+
+   ```bash
+   kubectl annotate pvc -n eoapi eoapi-prometheus-server eoapi-grafana helm.sh/resource-policy=keep
+   kubectl annotate secret -n eoapi eoapi-grafana helm.sh/resource-policy=keep
+   ```
+
+   Point the new releases at them. With the stack's provisioned data source, Grafana on its
+   old volume kept restarting until the old data source was deleted. With [`scripts/stack/`](../scripts/stack/) (`stack-values.yaml`):
+
+   ```yaml
+   prometheus:
+     server:
+       persistentVolume:
+         existingClaim: eoapi-prometheus-server
+   grafana:
+     persistence:
+       enabled: true
+       existingClaim: eoapi-grafana
+     admin:
+       existingSecret: eoapi-grafana
+     datasources:
+       datasources.yaml:
+         deleteDatasources:
+           - {name: Prometheus, orgId: 1}
+   ```
+
+2. If `knative.enabled` was on, do not delete `KnativeServing`/`KnativeEventing` (with the
+   notifier's CloudEvents sink, the post-upgrade hooks then hang). Hand the running operator over to the release that will
+   manage it instead. That release must be in the same namespace and use the same
+   `knative-operator` chart version (`v1.24.0` in `scripts/stack/`); here it is `eoapi-stack`:
+
+   ```bash
+   kubectl annotate -n eoapi \
+     serviceaccount,secret,configmap,role,rolebinding,service,deployment,clusterrole,clusterrolebinding,crd \
+     -l app.kubernetes.io/name=knative-operator --overwrite \
+     helm.sh/resource-policy=keep meta.helm.sh/release-name=eoapi-stack meta.helm.sh/release-namespace=eoapi
+   ```
+
+3. Unless your cluster already runs metrics-server, install it now with its APIService off
+   (the old release still owns that name):
+
+   ```bash
+   helm repo add metrics-server https://kubernetes-sigs.github.io/metrics-server/
+   helm upgrade --install metrics-server metrics-server/metrics-server -n kube-system --set apiService.create=false
+   ```
+
+   Then upgrade eoAPI, and straight after it turn the APIService on and install the other
+   replacements (see [above](#installing-the-stack-alongside-eoapi)):
+
+   ```bash
+   helm upgrade eoapi eoapi/eoapi -n eoapi -f values.yaml   # without the removed keys listed above
+   helm upgrade metrics-server metrics-server/metrics-server -n kube-system --reuse-values --set apiService.create=true
+   helm upgrade --install eoapi-stack scripts/stack -n eoapi -f stack-values.yaml   # from step 1
+   ```
+
+   Once `eoapi-stack` has adopted the Knative operator, remove the `keep` annotation from it
+   (the step 2 command with `helm.sh/resource-policy-` instead of the three annotations).
 4. Replace `observability.grafana.enabled` with `observability.dashboards.enabled`.
    The dashboard label changed from `eoapi_dashboard: "1"` to `grafana_dashboard: "1"`;
    set `observability.dashboards.labels` to keep the old one.

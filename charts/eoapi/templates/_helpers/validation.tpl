@@ -28,6 +28,29 @@ so we use this helper function to check autoscaling rules
 {{- end -}}
 
 {{/*
+Fail while tools removed in 1.0 are still enabled: upgrading would delete them,
+including the Prometheus and Grafana volumes and their data.
+*/}}
+{{- define "eoapi.validateRemovedTools" -}}
+{{- $set := list -}}
+{{- $m := .Values.monitoring | default dict -}}
+{{- range $k := list "prometheus" "metricsServer" "prometheusAdapter" -}}
+{{- if (index $m $k | default dict).enabled -}}
+{{- $set = append $set (printf "monitoring.%s.enabled" $k) -}}
+{{- end -}}
+{{- end -}}
+{{- if ((.Values.observability | default dict).grafana | default dict).enabled -}}
+{{- $set = append $set "observability.grafana.enabled" -}}
+{{- end -}}
+{{- if (.Values.knative | default dict).enabled -}}
+{{- $set = append $set "knative.enabled" -}}
+{{- end -}}
+{{- if $set -}}
+{{- fail (printf "%s: these tools are no longer part of the chart, and upgrading would delete them and their data. Follow docs/observability.md#migrating-from-the-bundled-stack, then remove these keys." (join ", " $set)) -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
 Validate stac-auth-proxy configuration
 Ensures OIDC_DISCOVERY_URL is set when stac-auth-proxy is enabled
 Ensures stac-auth-proxy cannot be enabled when stac is disabled

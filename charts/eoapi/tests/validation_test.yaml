@@ -18,3 +18,25 @@ tests:
     asserts:
       - hasDocuments:
           count: 0
+
+  - it: fails while tools removed in 1.0 are still enabled
+    set:
+      gitSha: ABC123
+      monitoring.prometheus.enabled: true
+      monitoring.metricsServer.enabled: true
+      observability.grafana.enabled: true
+      knative.enabled: true
+    template: templates/core/validation.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "monitoring.prometheus.enabled, monitoring.metricsServer.enabled, observability.grafana.enabled, knative.enabled: these tools are no longer part of the chart, and upgrading would delete them and their data. Follow docs/observability.md#migrating-from-the-bundled-stack, then remove these keys."
+
+  - it: passes when removed tools are set but disabled
+    set:
+      gitSha: ABC123
+      monitoring.prometheus.enabled: false
+      observability.grafana.enabled: false
+    template: templates/core/validation.yaml
+    asserts:
+      - hasDocuments:
+          count: 0
