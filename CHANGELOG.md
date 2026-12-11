@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.18.3](https://github.com/developmentseed/eoapi-k8s/compare/v0.18.2...v0.18.3) (2026-12-11)
+
+
+### Fixed
+
+* initdb configmap. ([#750](https://github.com/developmentseed/eoapi-k8s/issues/750)) ([7511f5f](https://github.com/developmentseed/eoapi-k8s/commit/7511f5f2493874aa1bdcd5c7f5ff9751eb9be53a))
+
+
+### Maintenance
+
+* **deps:** updated actions/setup-node digest to 8fccf15 ([#744](https://github.com/developmentseed/eoapi-k8s/issues/744)) ([ebd6b8a](https://github.com/developmentseed/eoapi-k8s/commit/ebd6b8a6a0d7d4bf8b0ce619e05751d59b6f4245))
+* **deps:** updated ghcr.io/developmentseed/tipg docker tag to v1.7.0 ([#753](https://github.com/developmentseed/eoapi-k8s/issues/753)) ([a9d8ca2](https://github.com/developmentseed/eoapi-k8s/commit/a9d8ca2d42b5b00d45acad57aa81bec07be04453))
+* **deps:** updated ghcr.io/developmentseed/titiler-stacapi docker tag to v2.3.1 ([#751](https://github.com/developmentseed/eoapi-k8s/issues/751)) ([f26bbed](https://github.com/developmentseed/eoapi-k8s/commit/f26bbed2aee74ad156a928c7cad01cb312936466))
+* **deps:** updated helm release grafana to 14.9.0. ([#748](https://github.com/developmentseed/eoapi-k8s/issues/748)) ([4d297b1](https://github.com/developmentseed/eoapi-k8s/commit/4d297b1dd1f0f1886a7cc2dfcbd8a4bb56391215))
+* **deps:** updated helm release grafana to 15.0.0. ([#755](https://github.com/developmentseed/eoapi-k8s/issues/755)) ([4072d80](https://github.com/developmentseed/eoapi-k8s/commit/4072d80a062dacf2804f287cbcba67901a495ef2))
+* **deps:** updated helm release prometheus to 31.1.0. ([#754](https://github.com/developmentseed/eoapi-k8s/issues/754)) ([ad1080f](https://github.com/developmentseed/eoapi-k8s/commit/ad1080fbc78c11b4a0c3ccfe1a4f7e8451304df4))
+* **deps:** updated helm release prometheus-adapter to 5.4.3. ([#752](https://github.com/developmentseed/eoapi-k8s/issues/752)) ([03df3a0](https://github.com/developmentseed/eoapi-k8s/commit/03df3a0669dc9ec9b5b5c97cd50fb94a75946ffd))
+* **deps:** updated nginx/nginx-unprivileged docker tag to v1.31.11 ([#749](https://github.com/developmentseed/eoapi-k8s/issues/749)) ([a33fad9](https://github.com/developmentseed/eoapi-k8s/commit/a33fad900dee66b8412044fc29aca24dd9865d47))
+
 ## [0.18.2](https://github.com/developmentseed/eoapi-k8s/compare/v0.18.1...v0.18.2) (2026-12-04)
 
 
