@@ -71,13 +71,17 @@ eoapi-cli export --source-dsn "postgresql://user:pass@old-pgstac-host:5432/postg
 ## Auto-discovery (no --source-dsn / --target-dsn)
 
 Without an explicit DSN, both `eoapi-cli` commands auto-discover and port-forward the *current*
-cluster's own database (useful for testing/round-tripping against a dev deployment): they read the
-`{release}-pguser-postgres` secret's `uri` key, find the CrunchyData PGO primary pod (via its
-`postgres-operator.crunchydata.com/role=master` label — the `-primary` Service itself is headless
-with no selector, so `kubectl port-forward` can't target it directly), port-forward to that pod,
-and call the matching `scripts/raw/` script with the resulting local DSN. This only works when
-`postgresql.type` is `postgrescluster` (the chart's default) — for external-database
-configurations, pass `--source-dsn`/`--target-dsn` directly instead. Verified against a real k3d
+cluster's own database (useful for testing/round-tripping against a dev deployment), then call the
+matching `scripts/raw/` script with the resulting local DSN:
+
+- `postgresql.type: cloudnativepg` (recommended): they read the `{release}-db-app` secret and
+  port-forward the `{release}-db-rw` Service.
+- `postgresql.type: postgrescluster` (deprecated): they read the `{release}-pguser-postgres` secret
+  and port-forward the CrunchyData PGO primary pod (via its `postgres-operator.crunchydata.com/role=master`
+  label — the `-primary` Service itself is headless with no selector, so `kubectl port-forward` can't
+  target it directly).
+
+For external-database configurations, pass `--source-dsn`/`--target-dsn` directly instead. Verified against a real k3d
 deployment.
 
 ## How export hydration works

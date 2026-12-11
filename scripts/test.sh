@@ -91,7 +91,7 @@ test_lint() {
 
     check_requirements helm || return 1
 
-    if helm lint "$CHART_PATH"; then
+    if helm lint "$CHART_PATH" --set postgresql.type=cloudnativepg; then
         log_success "Helm lint passed"
     else
         log_error "Helm lint failed"

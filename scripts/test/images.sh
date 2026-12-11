@@ -36,10 +36,12 @@ ensure_chart_dependencies "$CHART_PATH" || true
 
 rendered_yaml=$(helm template test-release "$CHART_PATH" \
   -f "$PROFILE_PATH" \
+  --set postgresql.type=cloudnativepg \
   --set stac-auth-proxy.enabled=false \
   2>&1 || \
 helm template test-release "$CHART_PATH" \
   -f "$PROFILE_PATH" \
+  --set postgresql.type=cloudnativepg \
   --set stac-auth-proxy.env.OIDC_DISCOVERY_URL=https://dummy.example.com/.well-known/openid-configuration \
   --set stac-auth-proxy.env.OIDC_DISCOVERY_INTERNAL_URL=https://dummy.example.com/.well-known/openid-configuration \
   2>&1)

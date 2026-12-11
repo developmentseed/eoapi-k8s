@@ -4,5 +4,5 @@
 [Report Issues]: https://github.com/developmentseed/eoapi-k8s/issues
 [eoAPI Documentation]: https://eoapi.dev/
 [Helm Charts]: https://github.com/developmentseed/eoapi-k8s/tree/main/charts
-[PostgreSQL Operator]: https://access.crunchydata.com/documentation/postgres-operator/
+[PostgreSQL Operator]: https://cloudnative-pg.io/documentation/current/
 [Kubernetes Documentation]: https://kubernetes.io/docs/

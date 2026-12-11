@@ -15,8 +15,10 @@ source "${SCRIPT_DIR}/lib/k8s.sh"
 RELEASE_NAME="${RELEASE_NAME:-eoapi}"
 NAMESPACE="${NAMESPACE:-eoapi}"
 readonly PGO_VERSION="${PGO_VERSION:-6.0.3}"
+readonly CNPG_CHART_VERSION="${CNPG_CHART_VERSION:-0.29.2}"
 TIMEOUT="${TIMEOUT:-6m}"
 LOCAL_PROFILE="${LOCAL_PROFILE:-}"
+DATABASE="${DATABASE:-cnpg}"
 # Global array for custom values files
 declare -a VALUES_FILES=()
 
@@ -85,6 +87,7 @@ OPTIONS:
     -n, --namespace Set Kubernetes namespace
     -f, --values    Additional Helm values file(s) (can be specified multiple times)
     --profile TYPE  Local cluster profile: k3d (Traefik) or minikube (NGINX)
+    --database TYPE Database operator: cnpg (CloudNativePG, default) or pgo (deprecated Crunchy operator)
     --release NAME  Helm release name (default: ${RELEASE_NAME})
     --timeout TIME  Deployment timeout (default: ${TIMEOUT})
 
@@ -94,6 +97,9 @@ EXAMPLES:
 
     # Deploy eoAPI on minikube
     $(basename "$0") run --profile minikube
+
+    # Deploy eoAPI on k3d with the deprecated Crunchy operator (PGO)
+    $(basename "$0") run --profile k3d --database pgo
 
     # Deploy with custom values
     $(basename "$0") run --profile k3d -f examples/browser-customization.yaml
@@ -121,17 +127,50 @@ run_deployment() {
 
     create_namespace "$NAMESPACE"
 
-    log_info "Installing PostgreSQL Operator v${PGO_VERSION}..."
-    if helm list -q | grep -q "^pgo$"; then
-        helm upgrade pgo oci://registry.developers.crunchydata.com/crunchydata/pgo \
-            --version "$PGO_VERSION" --set disable_check_for_upgrades=true
-    else
-        helm install pgo oci://registry.developers.crunchydata.com/crunchydata/pgo \
-            --version "$PGO_VERSION" --set disable_check_for_upgrades=true
+    # A -f file that selects an external database brings its own; the last file setting the type wins, as in Helm
+    local db_choice="$DATABASE" values_file db_type
+    if [[ ${#VALUES_FILES[@]} -gt 0 ]]; then
+        check_requirements yq || return 1
+        for values_file in "${VALUES_FILES[@]}"; do
+            db_type=$(yq -r '.postgresql.type // ""' "$values_file" 2>/dev/null) || db_type=""
+            if [[ $db_type == external-* ]]; then db_choice=external; elif [[ -n $db_type ]]; then db_choice="$DATABASE"; fi
+        done
     fi
 
-    log_info "Waiting for PGO to be ready..."
-    kubectl wait --for=condition=Available deployment/pgo --timeout=300s
+    local notifier_secret="$RELEASE_NAME-db-app" db_values=$'postgresql:\n  type: cloudnativepg'
+    case "$db_choice" in
+        external)
+            log_info "Values select an external database: no operator install; set the notifier's existingSecret in your values"
+            notifier_secret=""
+            ;;
+        pgo)
+            # Deprecated: remove this branch and the --database option when PGO support is removed
+            log_info "Installing PostgreSQL Operator v${PGO_VERSION}..."
+            if helm list -q | grep -q "^pgo$"; then
+                helm upgrade pgo oci://registry.developers.crunchydata.com/crunchydata/pgo \
+                    --version "$PGO_VERSION" --set disable_check_for_upgrades=true
+            else
+                helm install pgo oci://registry.developers.crunchydata.com/crunchydata/pgo \
+                    --version "$PGO_VERSION" --set disable_check_for_upgrades=true
+            fi
+
+            log_info "Waiting for PGO to be ready..."
+            kubectl wait --for=condition=Available deployment/pgo --timeout=300s
+            notifier_secret="$RELEASE_NAME-pguser-eoapi"
+            db_values=$'postgresql:\n  type: postgrescluster\npostgrescluster:\n  enabled: true'
+            ;;
+        cnpg)
+            log_info "Installing CloudNativePG operator (chart v${CNPG_CHART_VERSION})..."
+            helm upgrade --install cnpg cloudnative-pg \
+                --repo https://cloudnative-pg.github.io/charts \
+                --version "$CNPG_CHART_VERSION" \
+                --namespace cnpg-system --create-namespace --wait
+            ;;
+        *)
+            log_error "Unknown database: $DATABASE (expected pgo or cnpg)"
+            return 1
+            ;;
+    esac
 
     cd "$PROJECT_ROOT"
     log_info "Building Helm dependencies from Chart.lock..."
@@ -163,6 +202,11 @@ run_deployment() {
         fi
     fi
 
+    # A values file, not --set, so a -f file that picks another database (e.g. external) wins
+    local db_values_file="/tmp/eoapi-db-values-${RELEASE_NAME}.yaml"
+    printf '%s\n' "$db_values" > "$db_values_file"
+    helm_cmd="$helm_cmd -f $db_values_file"
+
     # Add custom values files
     if [[ ${#VALUES_FILES[@]} -gt 0 ]]; then
         for values_file in "${VALUES_FILES[@]}"; do
@@ -176,8 +220,10 @@ run_deployment() {
         done
     fi
 
-    helm_cmd="$helm_cmd --set eoapi-notifier.config.sources[0].type=pgstac"
-    helm_cmd="$helm_cmd --set eoapi-notifier.config.sources[0].config.connection.existingSecret.name=$RELEASE_NAME-pguser-eoapi"
+    if [[ -n "$notifier_secret" ]]; then
+        helm_cmd="$helm_cmd --set eoapi-notifier.config.sources[0].type=pgstac"
+        helm_cmd="$helm_cmd --set eoapi-notifier.config.sources[0].config.connection.existingSecret.name=$notifier_secret"
+    fi
 
     # Set UPSTREAM_URL and OIDC_DISCOVERY_URL dynamically for stac-auth-proxy when testing mode is enabled
     # Testing mode enables stac-auth-proxy, so we need to set the correct service names
@@ -264,6 +310,7 @@ EOF
     fi
 
     # Cleanup temporary files
+    rm -f "$db_values_file"
     if [[ "$testing_mode" == "true" ]] && [[ -f "/tmp/stac-auth-proxy-values-${RELEASE_NAME}.yaml" ]]; then
         rm -f "/tmp/stac-auth-proxy-values-${RELEASE_NAME}.yaml"
     fi
@@ -369,6 +416,10 @@ main() {
                 ;;
             --profile)
                 LOCAL_PROFILE="$2"
+                shift 2
+                ;;
+            --database)
+                DATABASE="$2"
                 shift 2
                 ;;
             run|debug)
