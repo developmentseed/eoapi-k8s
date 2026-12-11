@@ -14,7 +14,7 @@ A Helm chart for deploying Earth Observation APIs with integrated STAC, raster, 
 - Real-time PostgreSQL notifications for STAC item changes
 - Unified ingress system
 - Autoscaling
-- Integrated observability (Prometheus & Grafana)
+- Observability hooks (ServiceMonitors, Grafana dashboards) for your Prometheus & Grafana
 
 ## TL;DR
 
@@ -206,13 +206,12 @@ The same `securityContext`/`podSecurityContext` keys are available under
 and CronJobs: migrate, load-samples, load-queryables, analyze, superuser-init-db,
 maintenance, queue-processor), `pgstacBootstrap.settings.initContainerSecurityContext`
 (container-level only, for the `wait-for-pgstac-jobs` init container),
-`knative.jobs.init`, `knative.cloudEventsSink`, and `testing.mockOidcServer`
+`knative.cloudEventsSink`, and `testing.mockOidcServer`
 (test infrastructure only).
 
-Two container-level defaults are pre-populated (not empty) to preserve this
+One container-level default is pre-populated (not empty) to preserve this
 chart's historical behavior: `pgstacBootstrap.settings.initContainerSecurityContext`
-and `knative.jobs.init.securityContext` both default to
-`{runAsNonRoot: true, runAsUser: 65534, runAsGroup: 65534}`.
+defaults to `{runAsNonRoot: true, runAsUser: 65534, runAsGroup: 65534}`.
 
 ### Database Options
 
@@ -262,10 +261,10 @@ The Helm templates are organized into logical modules:
 
 ```
 templates/
-├── core/           # ServiceAccount, RBAC, Knative resources
+├── core/           # ServiceAccount, RBAC, CloudEvents sink
 ├── database/       # PostgreSQL and pgstac bootstrap
 ├── networking/     # Ingress and middleware
-├── monitoring/     # Prometheus and Grafana
+├── monitoring/     # Grafana dashboards ConfigMap
 ├── services/       # API deployments (stac, raster, vector, multidim)
 └── _helpers/       # Reusable template functions
 ```

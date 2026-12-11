@@ -1,7 +1,7 @@
 # eoAPI Experimental Profile
+# TEST FIXTURE ONLY: used by eoapi-cli and CI. Not a supported user profile.
 # All services and experimental features enabled
-# Includes: All core services + Multidim, STAC Browser, Notifications, Knative, Monitoring
-# WARNING: This profile is for development/testing. Not recommended for production.
+# Includes: All core services + Multidim, STAC Browser, Notifications, CloudEvents sink, dashboards
 #
 # Usage:
 #   helm install eoapi ./charts/eoapi -f profiles/experimental.yaml
@@ -240,76 +240,21 @@ eoapi-notifier:
 ######################
 # KNATIVE
 ######################
+# Knative Serving/Eventing are installed by `eoapi-cli deployment run`;
+# the sink renders only when their CRDs exist.
 knative:
-  enabled: true
-  version: "1.21"
-  initTimeout: "600s"
   cloudEventsSink:
     enabled: true
     resources: {}
 
-knative-operator:
-  tag: "v1.21.0"
-  resources: {}
-
-######################
-# MONITORING
-######################
-monitoring:
-  metricsServer:
-    enabled: true
-    apiService:
-      create: true
-
-  prometheus:
-    enabled: true
-
-  prometheusAdapter:
-    enabled: true
-
-prometheus:
-  alertmanager:
-    enabled: false
-  prometheus-pushgateway:
-    enabled: false
-  kube-state-metrics:
-    enabled: true
-  prometheus-node-exporter:
-    enabled: true
-    resources: {}
-  server:
-    service:
-      type: ClusterIP
-
 ######################
 # OBSERVABILITY
 ######################
+# Prometheus, Grafana and prometheus-adapter are installed by `eoapi-cli deployment run`
+# from the scripts/stack chart.
 observability:
-  grafana:
+  dashboards:
     enabled: true
-
-# Grafana sub-chart configuration (observability.grafana.enabled above is just the condition flag)
-grafana:
-  persistence:
-    enabled: false
-  service:
-    type: ClusterIP
-  resources:
-    limits:
-      cpu: "100m"
-      memory: "512Mi"
-    requests:
-      cpu: "50m"
-      memory: "100Mi"
-  datasources:
-    datasources.yaml:
-      apiVersion: 1
-      datasources:
-        - name: Prometheus
-          type: prometheus
-          url: "http://{{ .Release.Name }}-prometheus-server"
-          access: proxy
-          isDefault: true
 
 ######################
 # AUTOSCALING

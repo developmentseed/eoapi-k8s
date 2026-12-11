@@ -341,7 +341,7 @@ raster:
     enabled: true  # Control ingress specifically for raster service
     path: "/raster"  # Configurable path prefix for the raster service
   # Native titiler-pgstac Prometheus metrics (https://github.com/developmentseed/eoAPI/issues/193).
-  # Exposes GET /metrics; requires monitoring.prometheus.enabled=true to be scraped.
+  # Exposes GET /metrics; scraped by a Prometheus installed alongside the chart.
   metrics:
     enabled: false
     multiprocess: true  # sum all uvicorn workers in a scrape (drops process_*/python_* series)
@@ -351,7 +351,7 @@ raster:
       interval: 30s
       additionalLabels: {}  # match your Prometheus CR's serviceMonitorSelector
   autoscaling:
-    # NOTE: to have autoscaling working you'll need to enable monitoring
+    # NOTE: needs metrics-server (cpu) or prometheus-adapter (requestRate) in the cluster
     # see ../../../docs/autoscaling.md for more information
     enabled: false
     minReplicas: 1
@@ -439,7 +439,7 @@ multidim:
     enabled: true  # Control ingress specifically for multidim service
     path: "/multidim"  # Configurable path prefix for the multidim service
   autoscaling:
-    # NOTE: to have autoscaling working you'll need to enable monitoring
+    # NOTE: needs metrics-server (cpu) or prometheus-adapter (requestRate) in the cluster
     # see ../../../docs/autoscaling.md for more information
     enabled: false
     minReplicas: 1
@@ -507,7 +507,7 @@ stac:
     enabled: true  # Control ingress specifically for stac service
     path: "/stac"  # Configurable path prefix for the stac service
   # Native stac-fastapi-pgstac Prometheus metrics (https://github.com/developmentseed/eoAPI/issues/193).
-  # Exposes GET /_mgmt/metrics; requires monitoring.prometheus.enabled=true to be scraped.
+  # Exposes GET /_mgmt/metrics; scraped by a Prometheus installed alongside the chart.
   metrics:
     enabled: false
     multiprocess: true  # sum all uvicorn workers in a scrape (drops process_*/python_* series)
@@ -517,7 +517,7 @@ stac:
       interval: 30s
       additionalLabels: {}  # match your Prometheus CR's serviceMonitorSelector
   autoscaling:
-    # NOTE: to have autoscaling working you'll need to enable monitoring
+    # NOTE: needs metrics-server (cpu) or prometheus-adapter (requestRate) in the cluster
     # see ../../../docs/autoscaling.md for more information
     enabled: false
     minReplicas: 1
@@ -651,7 +651,7 @@ vector:
     enabled: true  # Control ingress specifically for vector service
     path: "/vector"  # Configurable path prefix for the vector service
   # Native tipg Prometheus metrics (https://github.com/developmentseed/eoAPI/issues/193).
-  # Exposes GET /metrics; requires monitoring.prometheus.enabled=true to be scraped.
+  # Exposes GET /metrics; scraped by a Prometheus installed alongside the chart.
   metrics:
     enabled: false
     multiprocess: true  # sum all uvicorn workers in a scrape (drops process_*/python_* series)
@@ -661,7 +661,7 @@ vector:
       interval: 30s
       additionalLabels: {}  # match your Prometheus CR's serviceMonitorSelector
   autoscaling:
-    # NOTE: to have autoscaling working you'll need to enable monitoring
+    # NOTE: needs metrics-server (cpu) or prometheus-adapter (requestRate) in the cluster
     # see ../../../docs/autoscaling.md for more information
     enabled: false
     minReplicas: 1
@@ -839,15 +839,10 @@ testing:
 ######################
 # KNATIVE
 ######################
-
-######################
-# KNATIVE
-######################
-# Optional Knative components for CloudEvents and serverless workloads
+# Optional CloudEvents sink for eoapi-notifier. Knative itself is not installed by
+# this chart: the sink and SinkBinding render only when the Knative Serving/Eventing
+# CRDs exist in the cluster.
 knative:
-  enabled: false
-  version: "1.21"
-  initTimeout: "600s"
   # CloudEvents sink configuration (deployed when eoapi-notifier uses CloudEvents output)
   cloudEventsSink:
     enabled: false
@@ -869,179 +864,16 @@ knative:
         helm.sh/hook: "post-install,post-upgrade"
         helm.sh/hook-weight: "30"
         helm.sh/hook-delete-policy: "before-hook-creation"
-  jobs:
-    init:
-      image:
-        name: alpine/kubectl
-        tag: "1.37.3"
-        pullPolicy: IfNotPresent
-      annotations:
-        helm.sh/hook: "post-install,post-upgrade"
-        helm.sh/hook-weight: "0"
-        helm.sh/hook-delete-policy: "before-hook-creation,hook-succeeded"
-      # Preserves this chart's historical (previously hardcoded) behavior.
-      securityContext:
-        runAsNonRoot: true
-        runAsUser: 65534
-        runAsGroup: 65534
-      podSecurityContext: {}
-
-# Knative operator sub-chart configuration
-knative-operator:
-  tag: "v1.21.0"
-  resources: {}
-
-######################
-# MONITORING
-######################
-# Core monitoring components for metrics collection and autoscaling
-monitoring:
-  # Metrics server - essential for HPA functionality
-  metricsServer:
-    enabled: false
-    apiService:
-      create: true
-
-  # Prometheus - core metrics collection for autoscaling (subchart config: prometheus)
-  prometheus:
-    enabled: false
-
-  # Prometheus adapter - enables custom HPA metrics (subchart config: prometheus-adapter)
-  prometheusAdapter:
-    enabled: false
 
 ######################
 # OBSERVABILITY
 ######################
-# Grafana dashboards and visualization (requires monitoring.prometheus.enabled=true)
+# Prometheus, Grafana, prometheus-adapter and metrics-server are not bundled.
+# Install them alongside the chart (see docs/observability.md).
 observability:
-  grafana:
-    # Only the Chart.yaml dependency condition; subchart values go in `grafana:` below.
+  # Grafana dashboards shipped as ConfigMaps for a Grafana dashboard sidecar
+  dashboards:
     enabled: false
-
-# Grafana sub-chart configuration, passed directly to the grafana subchart
-grafana:
-  persistence:
-    enabled: false
-  # fsGroup already makes the volume writable; enable only for storage that ignores it (e.g. NFS)
-  initChownData:
-    enabled: false
-  service:
-    type: LoadBalancer
-    annotations:
-      service.beta.kubernetes.io/aws-load-balancer-type: "nlb"
-      service.beta.kubernetes.io/aws-load-balancer-internal: "false"
-  resources: {}
-  sidecar:
-    dashboards:
-      enabled: true
-      label: eoapi_dashboard
-      labelValue: "1"
-  datasources:
-    datasources.yaml:
-      apiVersion: 1
-      datasources:
-        - name: Prometheus
-          type: prometheus
-          url: "http://{{ .Release.Name }}-prometheus-server"
-          access: proxy
-          isDefault: true
-
-# Metrics Server sub-chart configuration
-# These values are passed directly to the metrics-server sub-chart
-metrics-server:
-  apiService:
-    create: true
-
-# Prometheus sub-chart configuration
-# These values are passed directly to the prometheus sub-chart
-prometheus:
-  alertmanager:
-    enabled: false
-  prometheus-pushgateway:
-    enabled: false
-  kube-state-metrics:
-    enabled: true
-  prometheus-node-exporter:
-    enabled: true
-    resources: {}
-  server:
-    service:
-      type: ClusterIP  # Internal service, no external exposure by default
-  # Scrapes the stac-auth-proxy pod directly by pod label, since the vendored
-  # stac-auth-proxy subchart doesn't expose a prometheus.io/scrape annotation hook.
-  # No-op (zero matched targets) when stac-auth-proxy.enabled=false.
-  # Metrics endpoint is on by default since stac-auth-proxy v1.2.0
-  # (https://github.com/developmentseed/eoAPI/issues/193); the path is prefixed
-  # with stac-auth-proxy.env.ROOT_PATH because RemoveRootPathMiddleware strips it
-  # from incoming requests before routing. Port 8000 is the subchart's hardcoded
-  # containerPort (its own values.service.port only affects the k8s Service, not
-  # the pod) - keep this in sync if the vendored chart ever changes it.
-  extraScrapeConfigs: |
-    - job_name: stac-auth-proxy
-      metrics_path: /stac/_mgmt/metrics
-      kubernetes_sd_configs:
-        - role: pod
-      relabel_configs:
-        - source_labels: [__meta_kubernetes_pod_label_app_kubernetes_io_name]
-          action: keep
-          regex: stac-auth-proxy
-        - source_labels: [__meta_kubernetes_pod_container_port_number]
-          action: keep
-          regex: "8000"
-
-# Prometheus Adapter sub-chart configuration
-# These values are passed directly to the prometheus-adapter sub-chart.
-# rules.custom[].name.as must match eoapi.hpaRequestRateMetricName per apiServices entry.
-prometheus-adapter:
-  prometheus:
-    # URL to Prometheus server - will be auto-configured for same-release Prometheus
-    # If using external Prometheus, set this to your Prometheus URL
-    # Example: http://my-prometheus-server.monitoring.svc.cluster.local
-    url: http://eoapi-prometheus-server.eoapi.svc.cluster.local
-    port: 80
-    path: ""
-  rules:
-    default: false
-    # Custom metrics for eoapi service autoscaling
-    # Each service gets its own request rate metric for HPA scaling
-    custom:
-      # Vector service request rate metric
-      - seriesQuery: '{__name__=~"^nginx_ingress_controller_requests$",namespace!=""}'
-        seriesFilters: []
-        resources:
-          template: <<.Resource>>
-        name:
-          matches: ""
-          as: "nginx_ingress_controller_requests_rate_vector_eoapi"
-        metricsQuery: round(sum(rate(<<.Series>>{service="vector",path=~"/vector.*",<<.LabelMatchers>>}[5m])) by (<<.GroupBy>>), 0.001)
-
-      # Raster service request rate metric
-      - seriesQuery: '{__name__=~"^nginx_ingress_controller_requests$",namespace!=""}'
-        seriesFilters: []
-        resources:
-          template: <<.Resource>>
-        name:
-          matches: ""
-          as: "nginx_ingress_controller_requests_rate_raster_eoapi"
-        metricsQuery: round(sum(rate(<<.Series>>{service="raster",path=~"/raster.*",<<.LabelMatchers>>}[5m])) by (<<.GroupBy>>), 0.001)
-
-      # STAC service request rate metric
-      - seriesQuery: '{__name__=~"^nginx_ingress_controller_requests$",namespace!=""}'
-        seriesFilters: []
-        resources:
-          template: <<.Resource>>
-        name:
-          matches: ""
-          as: "nginx_ingress_controller_requests_rate_stac_eoapi"
-        metricsQuery: round(sum(rate(<<.Series>>{service="stac",path=~"/stac.*",<<.LabelMatchers>>}[5m])) by (<<.GroupBy>>), 0.001)
-
-      # Multidim service request rate metric
-      - seriesQuery: '{__name__=~"^nginx_ingress_controller_requests$",namespace!=""}'
-        seriesFilters: []
-        resources:
-          template: <<.Resource>>
-        name:
-          matches: ""
-          as: "nginx_ingress_controller_requests_rate_multidim_eoapi"
-        metricsQuery: round(sum(rate(<<.Series>>{service="multidim",path=~"/multidim.*",<<.LabelMatchers>>}[5m])) by (<<.GroupBy>>), 0.001)
+    # Labels the Grafana sidecar watches (grafana and kube-prometheus-stack default)
+    labels:
+      grafana_dashboard: "1"

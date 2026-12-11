@@ -1,6 +1,6 @@
 # eoAPI Production Profile
 # Production-ready deployment with autoscaling and observability
-# Includes: All core services, monitoring stack, autoscaling, and observability
+# Includes: All core services, autoscaling, and Grafana dashboards
 #
 # Usage:
 #   helm install eoapi ./charts/eoapi -f profiles/production.yaml
@@ -9,6 +9,7 @@
 # Prerequisites:
 #   - Configure ingress.host with your domain
 #   - Ensure metrics-server is available in your cluster
+#   - requestRate autoscaling needs Prometheus and prometheus-adapter (docs/autoscaling.md)
 #   - Review and adjust resource allocations based on your workload
 
 ######################
@@ -77,92 +78,13 @@ pgstacBootstrap:
         memory: "4096Mi"
 
 ######################
-# MONITORING & METRICS
-######################
-# Essential for autoscaling and observability
-monitoring:
-  metricsServer:
-    enabled: true
-    apiService:
-      create: true
-
-  prometheus:
-    enabled: true
-
-  prometheusAdapter:
-    enabled: true
-
-prometheus:
-  alertmanager:
-    enabled: false  # Use Grafana alerting instead
-  prometheus-pushgateway:
-    enabled: false
-  kube-state-metrics:
-    enabled: true
-  prometheus-node-exporter:
-    enabled: true
-    resources:
-      limits:
-        cpu: "50m"
-        memory: "64Mi"
-      requests:
-        cpu: "50m"
-        memory: "64Mi"
-  server:
-    persistentVolume:
-      enabled: true
-      size: 30Gi
-    retention: "15d"
-    resources:
-      limits:
-        cpu: "1000m"
-        memory: "2048Mi"
-      requests:
-        cpu: "500m"
-        memory: "1024Mi"
-    service:
-      type: ClusterIP
-
-# Request-rate adapter rules: inherited from values.yaml prometheus-adapter.rules.custom
-prometheus-adapter:
-  resources:
-    limits:
-      cpu: "200m"
-      memory: "256Mi"
-    requests:
-      cpu: "100m"
-      memory: "128Mi"
-
-######################
 # OBSERVABILITY
 ######################
+# Prometheus, Grafana, metrics-server and prometheus-adapter are installed
+# alongside the chart (see docs/observability.md).
 observability:
-  grafana:
+  dashboards:
     enabled: true
-
-# Grafana sub-chart configuration (observability.grafana.enabled above is just the condition flag)
-grafana:
-  persistence:
-    enabled: true
-    size: 10Gi
-  service:
-    type: ClusterIP
-  resources:
-    limits:
-      cpu: "200m"
-      memory: "512Mi"
-    requests:
-      cpu: "100m"
-      memory: "128Mi"
-  datasources:
-    datasources.yaml:
-      apiVersion: 1
-      datasources:
-        - name: Prometheus
-          type: prometheus
-          url: "http://{{ .Release.Name }}-prometheus-server"
-          access: proxy
-          isDefault: true
 
 ######################
 # API SERVICES WITH AUTOSCALING
@@ -333,9 +255,6 @@ docServer:
 ######################
 # Disable experimental features in production
 eoapi-notifier:
-  enabled: false
-
-knative:
   enabled: false
 
 ######################
