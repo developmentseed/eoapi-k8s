@@ -119,12 +119,13 @@
         "type": {
           "type": "string",
           "enum": [
+            "",
+            "cloudnativepg",
             "postgrescluster",
             "external-plaintext",
             "external-secret"
           ],
-          "description": "PostgreSQL deployment type",
-          "default": "postgrescluster"
+          "description": "PostgreSQL deployment type (required; empty fails rendering)"
         },
         "external": {
           "type": "object",
@@ -192,12 +193,58 @@
         }
       }
     },
+    "cloudnativepg": {
+      "type": "object",
+      "description": "CloudNativePG cluster created when postgresql.type is cloudnativepg",
+      "properties": {
+        "image": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "tag": {
+              "type": "string"
+            },
+            "digest": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "tag"
+          ],
+          "description": "PostGIS image for the Cluster"
+        },
+        "instances": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Number of PostgreSQL instances"
+        },
+        "storage": {
+          "type": "object",
+          "description": "Cluster spec.storage"
+        },
+        "resources": {
+          "type": "object",
+          "description": "Cluster spec.resources"
+        },
+        "parameters": {
+          "type": "object",
+          "description": "Cluster spec.postgresql.parameters"
+        },
+        "annotations": {
+          "type": "object",
+          "description": "Annotations on the Cluster resource"
+        }
+      }
+    },
     "postgrescluster": {
       "type": "object",
       "properties": {
         "enabled": {
           "type": "boolean",
-          "default": true,
+          "default": false,
           "description": "Enable PostgreSQL cluster"
         },
         "postgresVersion": {
@@ -236,7 +283,8 @@
           "type": "array",
           "description": "PostgreSQL users configuration"
         }
-      }
+      },
+      "description": "Deprecated: Crunchy PostgreSQL Operator cluster"
     },
     "pgstacBootstrap": {
       "type": "object",

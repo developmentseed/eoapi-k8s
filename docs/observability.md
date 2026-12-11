@@ -38,6 +38,7 @@ helm dependency build scripts/stack
 helm upgrade --install eoapi-stack scripts/stack -n eoapi
 
 helm upgrade --install eoapi eoapi/eoapi -n eoapi \
+  --set postgresql.type=cloudnativepg \
   --set observability.dashboards.enabled=true \
   --set raster.metrics.enabled=true --set vector.metrics.enabled=true --set stac.metrics.enabled=true
 ```
@@ -61,7 +62,10 @@ For metrics-server and prometheus-adapter, see [Autoscaling](autoscaling.md#prer
 
 ### PostgreSQL Monitoring
 
-Enable PostgreSQL metrics collection:
+CloudNativePG instances expose PostgreSQL metrics on port `9187`. See the
+[CloudNativePG monitoring docs](https://cloudnative-pg.io/documentation/current/monitoring/) to scrape them.
+
+With the deprecated Crunchy operator (`postgresql.type: postgrescluster`):
 
 ```yaml
 postgrescluster:
