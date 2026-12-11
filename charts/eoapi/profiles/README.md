@@ -37,10 +37,10 @@ Profiles are pre-configured values files that override the default `values.yaml`
 - Grafana dashboards ConfigMap
 - STAC Browser UI
 
-**Requires in the cluster:** metrics-server; Prometheus and prometheus-adapter only if you switch to request-rate scaling (see `docs/autoscaling.md`).
+**Requires in the cluster:** KEDA and metrics-server; Prometheus only if you switch to request-rate scaling (see `docs/autoscaling.md`).
 
 **Configuration:**
-- Autoscaling enabled (CPU based)
+- Autoscaling enabled (CPU based; requires [KEDA](../../../docs/autoscaling.md#prerequisites))
 - Production-optimized resource allocations
 - TLS enabled by default
 
@@ -57,7 +57,7 @@ Profiles are pre-configured values files that override the default `values.yaml`
 - CloudEvents sink (when Knative is installed)
 - Grafana dashboards ConfigMap
 
-`eoapi-cli deployment run` installs Prometheus, prometheus-adapter, Grafana and Knative from `scripts/stack/` before the chart.
+`eoapi-cli deployment run` installs Prometheus, KEDA, Grafana and Knative from `scripts/stack/` before the chart.
 - Sample data loading
 - Debug modes enabled
 

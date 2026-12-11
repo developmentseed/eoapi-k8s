@@ -64,11 +64,73 @@ STAC API URL for raster.backend=stacapi: explicit value, else stac-auth-proxy (w
 {{- end -}}
 
 {{/*
-Return prometheus-adapter custom metric name for request-rate HPA per service.
-Canonical source for name.as in prometheus-adapter rules.custom (scripts/stack/values.yaml).
+PromQL returning a service's total ingress requests/second.
+Call with dict "root" . "service" "stac". The Service matched is the ingress backend:
+for stac behind stac-auth-proxy that is the proxy. autoscaling.requestRateQuery overrides it.
 */}}
-{{- define "eoapi.hpaRequestRateMetricName" -}}
-{{- printf "nginx_ingress_controller_requests_rate_%s_eoapi" .service -}}
+{{- define "eoapi.requestRateQuery" -}}
+{{- $root := .root -}}
+{{- $autoscaling := (index $root.Values .service).autoscaling -}}
+{{- if $autoscaling.requestRateQuery -}}
+{{- $autoscaling.requestRateQuery -}}
+{{- else -}}
+{{- $backend := printf "%s-%s" $root.Release.Name .service -}}
+{{- $port := $root.Values.service.port -}}
+{{- if and (eq .service "stac") (index $root.Values "stac-auth-proxy" "enabled") -}}
+{{- $backend = printf "%s-stac-auth-proxy" $root.Release.Name -}}
+{{- $port = (index $root.Values "stac-auth-proxy" "service" "port") -}}
+{{- end -}}
+{{- if eq $root.Values.ingress.className "traefik" -}}
+{{- printf "sum(rate(traefik_service_requests_total{service=\"%s-%s-%v@kubernetes\"}[2m]))" $root.Release.Namespace $backend $port -}}
+{{- else -}}
+{{- printf "sum(rate(nginx_ingress_controller_requests{namespace=\"%s\",service=\"%s\"}[2m]))" $root.Release.Namespace $backend -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
+KEDA ScaledObject for an API service. Call with dict "root" . "service" "stac".
+KEDA creates and owns the HPA. It keeps the pre-1.0 name (<release>-<service>-hpa), and
+transfer-hpa-ownership lets KEDA adopt that HPA on upgrade instead of rejecting the ScaledObject.
+*/}}
+{{- define "eoapi.scaledObject" -}}
+{{- $root := .root -}}
+{{- $name := printf "%s-%s" $root.Release.Name .service -}}
+{{- $autoscaling := (index $root.Values .service).autoscaling -}}
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: {{ $name }}
+  labels:
+    app: {{ $name }}
+  annotations:
+    scaledobject.keda.sh/transfer-hpa-ownership: "true"
+spec:
+  scaleTargetRef:
+    name: {{ $name }}
+  minReplicaCount: {{ $autoscaling.minReplicas }}
+  maxReplicaCount: {{ $autoscaling.maxReplicas }}
+  advanced:
+    horizontalPodAutoscalerConfig:
+      name: {{ printf "%s-hpa" $name | trunc 63 | trimSuffix "-" }}
+      {{- with $autoscaling.behavior }}
+      behavior:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+  triggers:
+    {{- if or (eq $autoscaling.type "cpu") (eq $autoscaling.type "both") }}
+    - type: cpu
+      metricType: Utilization
+      metadata:
+        value: {{ $autoscaling.targets.cpu | toString | quote }}
+    {{- end }}
+    {{- if or (eq $autoscaling.type "requestRate") (eq $autoscaling.type "both") }}
+    - type: prometheus
+      metadata:
+        serverAddress: {{ $root.Values.keda.prometheusAddress | quote }}
+        query: {{ include "eoapi.requestRateQuery" . | quote }}
+        threshold: {{ $autoscaling.targets.requestRate | quote }}
+    {{- end }}
 {{- end -}}
 
 {{/*

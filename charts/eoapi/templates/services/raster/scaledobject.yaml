@@ -1,0 +1,3 @@
+{{- if and .Values.raster.enabled .Values.raster.autoscaling.enabled }}
+{{ include "eoapi.scaledObject" (dict "root" . "service" "raster") }}
+{{- end }}

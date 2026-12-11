@@ -1,29 +1,72 @@
 ---
 title: "Autoscaling"
-description: "Horizontal Pod Autoscaler (HPA) configuration for eoAPI services."
+description: "KEDA-based autoscaling configuration for eoAPI services."
 external_links:
   - name: "eoapi-k8s Repository"
     url: "https://github.com/developmentseed/eoapi-k8s"
   - name: "Kubernetes HPA Documentation"
     url: "https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/"
+  - name: "KEDA Documentation"
+    url: "https://keda.sh/docs/"
 ---
 
 # Autoscaling
 
-Horizontal Pod Autoscaler (HPA) configuration for eoAPI services. The chart creates the HPAs; the metrics they read come from components installed in the cluster alongside eoAPI.
+Autoscaling for eoAPI services is driven by [KEDA](https://keda.sh). For each service with
+`autoscaling.enabled: true` the chart renders a KEDA `ScaledObject`. KEDA then creates and manages
+the HorizontalPodAutoscaler (`<release>-<service>-hpa`).
 
 ## Prerequisites
 
-- **CPU scaling** (`type: "cpu"`): [metrics-server](https://github.com/kubernetes-sigs/metrics-server). Most managed clusters and k3s ship it; on minikube run `minikube addons enable metrics-server`.
-- **Request-rate scaling** (`requestRate`, `both`): Prometheus scraping ingress-nginx, plus [prometheus-adapter](https://github.com/kubernetes-sigs/prometheus-adapter) with the eoAPI rules. Use the `prometheus-adapter` block in [`scripts/stack/values.yaml`](../scripts/stack/values.yaml) as the adapter's values (set `prometheus.url` to your Prometheus).
+1. Install KEDA once per cluster. It is not part of the eoapi chart, the same as the PostgreSQL operator:
 
-See [Observability](observability.md#installing-the-stack-alongside-eoapi) for installing Prometheus.
+   ```bash
+   helm repo add kedacore https://kedacore.github.io/charts
+   helm upgrade --install keda kedacore/keda -n keda --create-namespace
+   ```
 
-> **With Traefik, use `type: "cpu"` (the chart default).** Request-rate scaling (`requestRate` and
-> `both`) reads ingress-nginx's request metrics. With `ingress.className: "traefik"` (the chart default)
-> the chart refuses these types. Behind Traefik's Ingress NGINX provider (`className: "nginx"`) the
-> metrics do not exist: `requestRate` never scales and `both` never scales down. Request-rate
-> scaling without ingress-nginx is discussed in [#703](https://github.com/developmentseed/eoapi-k8s/issues/703).
+2. Make the metrics available:
+   - **CPU scaling** (`type: "cpu"`): [metrics-server](https://github.com/kubernetes-sigs/metrics-server).
+     Most managed clusters and k3s ship it; on minikube run `minikube addons enable metrics-server`.
+   - **Request-rate scaling** (`requestRate`, `both`): Prometheus scraping your ingress controller
+     (see [Observability](observability.md#installing-the-stack-alongside-eoapi)), and
+     `keda.prometheusAddress` pointing at it:
+
+   ```yaml
+   keda:
+     prometheusAddress: http://prometheus-server.monitoring.svc.cluster.local
+   ```
+
+Request-rate scaling (`requestRate` and `both`; the chart default is `cpu`) reads your ingress controller's
+request metrics from Prometheus. The query depends on `ingress.className`: `nginx_ingress_controller_requests`
+for ingress-nginx and `traefik_service_requests_total` for Traefik. Both controllers must expose
+Prometheus metrics, and Prometheus must scrape them. See [Request-rate query](#request-rate-query).
+
+### Upgrading from 0.x
+
+Before 1.0, the chart created the HPAs itself and used prometheus-adapter for request rates.
+- Install KEDA before you upgrade. The chart keeps the old HPA name (`<release>-<service>-hpa`) and sets
+  `scaledobject.keda.sh/transfer-hpa-ownership`, so KEDA takes over: Helm deletes the old HPA and KEDA
+  recreates it under the same name.
+- prometheus-adapter is no longer used: request-rate scaling queries Prometheus directly, so set
+  `keda.prometheusAddress`. Remove the old adapter keys as described in
+  [Migrating from the bundled stack](observability.md#migrating-from-the-bundled-stack).
+- `targets.requestRate` is now plain requests/second per pod: `50000m` becomes `50`. The old `m` form
+  is rejected, even for services that don't use request-rate scaling. Change any `m` value in your own
+  values files to a plain number (the 0.x docs examples used the `m` form).
+  - Don't upgrade with `--reuse-values`: it keeps the 0.x defaults, including `"100000m"`. Pass your
+    values with `-f`, or use `--reset-then-reuse-values` (Helm 3.14+).
+  - If you installed with the 0.x `production` profile, it set `requestRate` for you, and
+    `--reset-then-reuse-values` keeps those values, even if you add the 1.0 profile with `-f`. Either
+    pass the 1.0 profile files and your other values files with `-f` and no reuse flag (the 1.0
+    production profile scales on CPU only), or keep `--reset-then-reuse-values` and set plain numbers:
+
+    ```bash
+    helm upgrade eoapi eoapi/eoapi -n eoapi --reset-then-reuse-values \
+      --set stac.autoscaling.targets.requestRate=50 \
+      --set raster.autoscaling.targets.requestRate=30 \
+      --set vector.autoscaling.targets.requestRate=75
+    ```
 
 ## Configuration
 
@@ -197,7 +240,7 @@ stac:
     maxReplicas: 5
     type: "requestRate"
     targets:
-      requestRate: 50000m
+      requestRate: 50
   settings:
     envVars:
       WEB_CONCURRENCY: "4"
@@ -257,7 +300,7 @@ stac:
           periodSeconds: 60
     targets:
       cpu: 70
-      requestRate: 50000m
+      requestRate: 50
 ```
 
 ## Metrics Types
@@ -273,7 +316,7 @@ targets:
 ```yaml
 type: "requestRate"
 targets:
-  requestRate: 50000m  # 50 requests/second
+  requestRate: 50  # 50 requests/second per pod
 ```
 
 
@@ -282,14 +325,34 @@ targets:
 type: "both"
 targets:
   cpu: 70
-  requestRate: 100000m  # 100 requests/second
+  requestRate: 100  # 100 requests/second per pod
 ```
 
-## Custom Metrics Configuration
+## Request-rate query
 
-When using request rate scaling, prometheus-adapter must expose a custom metric per service. The `prometheus-adapter` block in [`scripts/stack/values.yaml`](../scripts/stack/values.yaml) has the rules.
+KEDA's Prometheus trigger runs a query that returns the service's total requests/second. It divides
+the result by the number of replicas and compares that with `targets.requestRate`. The chart derives
+the query from `ingress.className` and from the Service the ingress routes to. For STAC behind
+[stac-auth-proxy](./stac-auth-proxy.md), that Service is the proxy.
 
-Per-service request-rate metric names are derived from `eoapi.hpaRequestRateMetricName` and must match the adapter's `rules.custom[].name.as` (for example `nginx_ingress_controller_requests_rate_stac_eoapi`).
+| `ingress.className` | Default query (STAC, release `eoapi` in namespace `eoapi`) |
+|---|---|
+| `nginx` | `sum(rate(nginx_ingress_controller_requests{namespace="eoapi",service="eoapi-stac"}[2m]))` |
+| `traefik` | `sum(rate(traefik_service_requests_total{service="eoapi-eoapi-stac-8080@kubernetes"}[2m]))` |
+
+Set `keda.prometheusAddress` to your Prometheus. If your scrape config labels the metrics
+differently (for example `exported_service`), override the query for that service:
+
+```yaml
+keda:
+  prometheusAddress: http://prometheus-server.monitoring.svc.cluster.local
+
+stac:
+  autoscaling:
+    requestRateQuery: 'sum(rate(nginx_ingress_controller_requests{exported_service="eoapi-stac"}[2m]))'
+```
+
+Run the query in Prometheus first: if it returns nothing, the service never scales on request rate.
 
 ## Service-Specific Examples
 
@@ -302,7 +365,7 @@ stac:
     maxReplicas: 20
     type: "requestRate"
     targets:
-      requestRate: 40000m
+      requestRate: 40
 ```
 
 ### Raster (Resource intensive)
@@ -330,14 +393,14 @@ vector:
     type: "both"
     targets:
       cpu: 70
-      requestRate: 75000m
+      requestRate: 75
 ```
 
 ## STAC Auth Proxy
 
 When [STAC Auth Proxy](./stac-auth-proxy.md) is enabled, ingress routes STAC traffic through the proxy. Under load, the proxy can become the bottleneck while `stac` CPU utilization stays low—enable proxy autoscaling in addition to (or instead of) relying on STAC HPA alone.
 
-Autoscaling is provided by the **stac-auth-proxy subchart**. Configure it under `stac-auth-proxy.autoscaling` (CPU only; request-rate/`both` types apply to main eoAPI services with nginx ingress metrics).
+Autoscaling is provided by the **stac-auth-proxy subchart**. Configure it under `stac-auth-proxy.autoscaling`. It is a plain CPU HPA and does not use KEDA. Request-rate scaling for STAC already counts the requests that reach the proxy.
 
 ```yaml
 stac-auth-proxy:
@@ -370,37 +433,27 @@ For complete configuration examples, see the [production profile](../charts/eoap
 
 ### Autoscaling Components
 - **metrics-server**: ~100m CPU, ~300Mi memory per node
-- **prometheus-adapter**: ~250m CPU, ~256Mi memory
+- **KEDA** (operator + metrics API server): see the [KEDA chart](https://github.com/kedacore/charts) defaults
 - **prometheus-server**: ~500m CPU, ~512Mi memory (varies with retention)
 
 ## Verification
 
-### Check HPA Status
+### Check ScaledObject and HPA Status
 
 ```bash
-# Check HPA status for all services
+# ScaledObjects: READY and ACTIVE per service
+kubectl get scaledobject -n eoapi
+
+# HPAs created by KEDA
 kubectl get hpa -n eoapi
-
-# Get detailed HPA information
-kubectl describe hpa eoapi-stac -n eoapi
+kubectl describe hpa eoapi-stac-hpa -n eoapi
 ```
 
-### Verify Custom Metrics API
+### Check KEDA
 
 ```bash
-# Check if custom metrics API is available
-kubectl get --raw "/apis/custom.metrics.k8s.io/v1beta1" | jq .
-
-# Check per-service request rate metrics exposed by prometheus-adapter
-# Replace <namespace> and metric suffix (stac, raster, vector, multidim) as needed
-kubectl get --raw "/apis/custom.metrics.k8s.io/v1beta1/namespaces/<namespace>/pods/*/nginx_ingress_controller_requests_rate_stac_eoapi" | jq .
-```
-
-### Check Prometheus Adapter
-
-```bash
-# Check prometheus-adapter logs
-kubectl logs -l app.kubernetes.io/name=prometheus-adapter -n eoapi
+kubectl describe scaledobject eoapi-stac -n eoapi
+kubectl logs -l app=keda-operator -n keda
 ```
 
 ## Load Testing
@@ -421,23 +474,23 @@ ingress:
 
 ### HPA Shows "Unknown" Metrics
 
-If HPA shows "unknown" for custom metrics:
+If the KEDA-managed HPA shows "unknown" for the request-rate metric:
 
-1. Verify prometheus-adapter is running:
+1. Check the ScaledObject's conditions and events:
    ```bash
-   kubectl get pods -l app.kubernetes.io/name=prometheus-adapter -n eoapi
+   kubectl describe scaledobject eoapi-stac -n eoapi
    ```
 
-2. Check prometheus-adapter logs:
+2. Check the KEDA operator logs for Prometheus query errors:
    ```bash
-   kubectl logs -l app.kubernetes.io/name=prometheus-adapter -n eoapi
+   kubectl logs -l app=keda-operator -n keda
    ```
 
-3. Verify metrics are available in Prometheus:
+3. Run the trigger's query in Prometheus (see [Request-rate query](#request-rate-query)):
    ```bash
-   # Port forward to access Prometheus
+   kubectl get scaledobject eoapi-stac -n eoapi -o jsonpath='{.spec.triggers[?(@.type=="prometheus")].metadata.query}'
    kubectl port-forward service/prometheus-server 9090:80 -n eoapi
-   # Then check metrics at http://localhost:9090
+   # Then run the query at http://localhost:9090
    ```
 
 ### Default Configuration
@@ -457,8 +510,10 @@ autoscaling:
   targets:
     # CPU target percentage (when type is "cpu" or "both")
     cpu: 80
-    # Request rate target in millirequests per second (when type is "requestRate" or "both")
-    requestRate: 30000m
+    # Request rate target in requests/second per pod (when type is "requestRate" or "both")
+    requestRate: 100
+  # Custom PromQL for the request rate (empty: derived from ingress.className)
+  requestRateQuery: ""
 ```
 
 ### No Scaling Activity
@@ -467,7 +522,7 @@ If pods aren't scaling:
 
 1. Check HPA events:
    ```bash
-   kubectl describe hpa eoapi-stac -n eoapi
+   kubectl describe hpa eoapi-stac-hpa -n eoapi
    ```
 
 2. Verify metrics are being collected:
@@ -491,7 +546,7 @@ stac:
     enabled: true
     type: "requestRate"
     targets:
-      requestRate: 50000m
+      requestRate: 50
 
 # Configure resources for proper scaling metrics
 stac:
@@ -509,10 +564,10 @@ stac:
 
 If request rate metrics aren't working:
 
-1. Verify nginx ingress controller has metrics enabled
-2. Check prometheus is scraping ingress metrics
-3. Confirm prometheus-adapter configuration
-4. Validate ingress annotations for metrics
+1. Verify the ingress controller (ingress-nginx or Traefik) exposes Prometheus metrics
+2. Check Prometheus is scraping them
+3. Run the ScaledObject's query in Prometheus and compare its labels with your metrics
+4. Set `autoscaling.requestRateQuery` if your labels differ
 
 ### Scaling Too Aggressive/Slow
 

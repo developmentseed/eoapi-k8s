@@ -1,0 +1,3 @@
+{{- if and .Values.multidim.enabled .Values.multidim.autoscaling.enabled }}
+{{ include "eoapi.scaledObject" (dict "root" . "service" "multidim") }}
+{{- end }}

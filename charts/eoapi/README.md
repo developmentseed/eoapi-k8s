@@ -27,6 +27,10 @@ helm upgrade --install cnpg cloudnative-pg \
   --repo https://cloudnative-pg.github.io/charts \
   --namespace cnpg-system --create-namespace --wait
 
+# Install KEDA (only needed if you enable autoscaling)
+helm repo add kedacore https://kedacore.github.io/charts
+helm install keda kedacore/keda -n keda --create-namespace
+
 # Install eoAPI with core profile (stable services only)
 helm install eoapi eoapi/eoapi -f profiles/core.yaml --set postgresql.type=cloudnativepg
 
@@ -40,6 +44,7 @@ helm install eoapi eoapi/eoapi -f profiles/experimental.yaml --set postgresql.ty
 - Helm 3.0+
 - PV provisioner support
 - PostgreSQL operator
+- [KEDA](https://keda.sh), only if autoscaling is enabled (see [Autoscaling](../../docs/autoscaling.md))
 
 ## STAC Auth Proxy (Optional)
 

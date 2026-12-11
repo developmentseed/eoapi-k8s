@@ -7,12 +7,84 @@ templates:
   - templates/_helpers/validation.tpl
   - templates/_helpers/database.tpl
 tests:
+  - it: passes when all autoscaling is cpu-only without Prometheus
+    set:
+      gitSha: ABC123
+      stac.autoscaling.enabled: true
+      stac.autoscaling.type: cpu
+      raster.autoscaling.enabled: true
+      raster.autoscaling.type: cpu
+    template: templates/core/validation.yaml
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: passes request-rate autoscaling with nginx and a Prometheus address
+    set:
+      gitSha: ABC123
+      ingress.className: nginx
+      keda.prometheusAddress: http://prometheus.monitoring.svc:9090
+      stac.autoscaling.enabled: true
+      stac.autoscaling.type: requestRate
+    template: templates/core/validation.yaml
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: passes request-rate autoscaling with traefik and a Prometheus address
+    set:
+      gitSha: ABC123
+      ingress.className: traefik
+      keda.prometheusAddress: http://prometheus.monitoring.svc:9090
+      raster.autoscaling.enabled: true
+      raster.autoscaling.type: both
+    template: templates/core/validation.yaml
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: fails request-rate autoscaling with ingress disabled
+    set:
+      gitSha: ABC123
+      ingress.enabled: false
+      keda.prometheusAddress: http://prometheus.monitoring.svc:9090
+      raster.autoscaling.enabled: true
+      raster.autoscaling.type: requestRate
+    template: templates/core/validation.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: 'raster.autoscaling.type "requestRate" reads ingress request metrics: enable ingress or set a custom raster.autoscaling.requestRateQuery'
+
+  - it: passes with ingress disabled when requestRateQuery is set
+    set:
+      gitSha: ABC123
+      ingress.enabled: false
+      keda.prometheusAddress: http://prometheus.monitoring.svc:9090
+      raster.autoscaling.enabled: true
+      raster.autoscaling.type: requestRate
+      raster.autoscaling.requestRateQuery: sum(rate(my_requests_total[2m]))
+    template: templates/core/validation.yaml
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: fails request-rate autoscaling without keda.prometheusAddress
+    set:
+      gitSha: ABC123
+      vector.autoscaling.enabled: true
+      vector.autoscaling.type: both
+    template: templates/core/validation.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: 'vector.autoscaling.type "both" queries Prometheus: set keda.prometheusAddress'
+
   - it: passes production profile with request-rate autoscaling
     values:
       - ../profiles/production.yaml
     set:
       gitSha: ABC123
       ingress.className: nginx
+      keda.prometheusAddress: http://prometheus.monitoring.svc:9090
       stac.autoscaling.type: both
       raster.autoscaling.type: both
       vector.autoscaling.type: both
@@ -20,6 +92,18 @@ tests:
     asserts:
       - hasDocuments:
           count: 0
+
+  - it: rejects the 0.x milli-unit requestRate string
+    set:
+      gitSha: ABC123
+      keda.prometheusAddress: http://prometheus.monitoring.svc:9090
+      stac.autoscaling.enabled: true
+      stac.autoscaling.type: requestRate
+      stac.autoscaling.targets.requestRate: "100000m"
+    template: templates/core/validation.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "targets.requestRate"
 
   - it: fails while tools removed in 1.0 are still enabled
     set:

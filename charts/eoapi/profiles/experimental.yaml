@@ -217,7 +217,7 @@ knative:
 ######################
 # OBSERVABILITY
 ######################
-# Prometheus, Grafana and prometheus-adapter are installed by `eoapi-cli deployment run`
+# Prometheus, Grafana and KEDA are installed by `eoapi-cli deployment run`
 # from the scripts/stack chart.
 observability:
   dashboards:

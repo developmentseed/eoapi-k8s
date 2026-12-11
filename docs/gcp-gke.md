@@ -123,7 +123,7 @@ ingress:
     enabled: true
 ```
 
-If you enable autoscaling, use `type: "cpu"`: request-rate autoscaling reads ingress-nginx metrics (see [Autoscaling](autoscaling.md)).
+If you enable autoscaling, install KEDA first (see [Autoscaling](autoscaling.md)).
 
 # Install Cert Manager
 

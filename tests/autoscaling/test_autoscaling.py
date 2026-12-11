@@ -463,37 +463,20 @@ class TestScalingBehavior:
 class TestRequestRateScaling:
     """Test request rate-based autoscaling (when available)."""
 
-    def test_custom_metrics_for_request_rate(self) -> None:
-        """Check if custom metrics for request rate scaling are available."""
-        # Check if custom metrics API has request rate metrics
+    def test_external_metrics_api_available(self) -> None:
+        """Check that KEDA serves the external metrics API used for request-rate scaling."""
         result = subprocess.run(
-            ["kubectl", "get", "--raw", "/apis/custom.metrics.k8s.io/v1beta1"],
+            ["kubectl", "get", "--raw", "/apis/external.metrics.k8s.io/v1beta1"],
             capture_output=True,
             text=True,
         )
 
         if result.returncode != 0:
-            pytest.skip("Custom metrics API not available")
-
-        api_response = json.loads(result.stdout)
-        resources = api_response.get("resources", [])
-
-        # Look for nginx ingress controller metrics
-        request_rate_metrics = [
-            r
-            for r in resources
-            if "nginx_ingress_controller" in r.get("name", "")
-            and "requests" in r.get("name", "")
-        ]
-
-        if request_rate_metrics:
-            print(f"✅ Found {len(request_rate_metrics)} request rate metrics")
-            for metric in request_rate_metrics:
-                print(f"  - {metric['name']}")
-        else:
-            print(
-                "⚠️  No request rate metrics available - may require ingress controller metrics configuration"
+            pytest.skip(
+                "External metrics API not available - KEDA may not be installed"
             )
+
+        print("✅ External metrics API available (KEDA)")
 
     def test_hpa_request_rate_metrics(self) -> None:
         """Verify HPA can access request rate metrics (when configured)."""
@@ -510,13 +493,8 @@ class TestRequestRateScaling:
             status = hpa.get("status", {})
             current_metrics = status.get("currentMetrics", [])
 
-            # Look for custom metrics (request rate)
-            custom_metrics = [
-                m
-                for m in current_metrics
-                if m.get("type") in ["Pods", "Object"]
-                and "nginx_ingress_controller" in str(m)
-            ]
+            # KEDA exposes the Prometheus request-rate trigger as an External metric
+            custom_metrics = [m for m in current_metrics if m.get("type") == "External"]
 
             if custom_metrics:
                 print(f"✅ HPA {hpa_name} has custom metrics available")
@@ -526,7 +504,7 @@ class TestRequestRateScaling:
                 # Check if it's configured but not yet available
                 spec_metrics = hpa["spec"]["metrics"]
                 configured_custom = [
-                    m for m in spec_metrics if m.get("type") in ["Pods", "Object"]
+                    m for m in spec_metrics if m.get("type") == "External"
                 ]
 
                 if configured_custom:

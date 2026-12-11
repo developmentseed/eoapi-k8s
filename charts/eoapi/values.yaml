@@ -369,8 +369,8 @@ raster:
       interval: 30s
       additionalLabels: {}  # match your Prometheus CR's serviceMonitorSelector
   autoscaling:
-    # NOTE: needs metrics-server (cpu) or prometheus-adapter (requestRate) in the cluster
-    # see ../../../docs/autoscaling.md for more information
+    # NOTE: autoscaling renders a KEDA ScaledObject: KEDA must be installed in the cluster,
+    # and requestRate/both need Prometheus (keda.prometheusAddress). See ../../../docs/autoscaling.md
     enabled: false
     minReplicas: 1
     maxReplicas: 10
@@ -384,11 +384,11 @@ raster:
     targets:
       # matches `type` value above unless `type: "both"` is selected
       cpu: 75
-      # 'm' units here represents generic milli (one-thousandth) unit instead of 'decimal'
-      # https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale-walkthrough/#quantities
-      # so when the average unit among these pods is <requestRate>/1000 then scale
-      # you can watch the actual/target in real time using `kubectl get hpa/<name>`
-      requestRate: 100000m
+      # requests/second per pod (ingress request rate divided by the replica count)
+      # watch actual/target with `kubectl get hpa <release>-<service>-hpa`
+      requestRate: 100
+    # Custom PromQL returning the service's total requests/second. Empty: derived from ingress.className
+    requestRateQuery: ""
   # Raster backend: "pgstac" reads items from the database (titiler-pgstac),
   # "stacapi" reads them through a STAC API (titiler-stacapi), e.g. via stac-auth-proxy.
   # See docs/configuration.md#raster-backend-and-storage-credentials
@@ -457,8 +457,8 @@ multidim:
     enabled: true  # Control ingress specifically for multidim service
     path: "/multidim"  # Configurable path prefix for the multidim service
   autoscaling:
-    # NOTE: needs metrics-server (cpu) or prometheus-adapter (requestRate) in the cluster
-    # see ../../../docs/autoscaling.md for more information
+    # NOTE: autoscaling renders a KEDA ScaledObject: KEDA must be installed in the cluster,
+    # and requestRate/both need Prometheus (keda.prometheusAddress). See ../../../docs/autoscaling.md
     enabled: false
     minReplicas: 1
     maxReplicas: 10
@@ -472,11 +472,11 @@ multidim:
     targets:
       # matches `type` value above unless `type: "both"` is selected
       cpu: 75
-      # 'm' units here represents generic milli (one-thousandth) unit instead of 'decimal'
-      # https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale-walkthrough/#quantities
-      # so when the average unit among these pods is <requestRate>/1000 then scale
-      # you can watch the actual/target in real time using `kubectl get hpa/<name>`
-      requestRate: 100000m
+      # requests/second per pod (ingress request rate divided by the replica count)
+      # watch actual/target with `kubectl get hpa <release>-<service>-hpa`
+      requestRate: 100
+    # Custom PromQL returning the service's total requests/second. Empty: derived from ingress.className
+    requestRateQuery: ""
   image:
     name: ghcr.io/developmentseed/titiler
     tag: 2.5.1
@@ -535,8 +535,8 @@ stac:
       interval: 30s
       additionalLabels: {}  # match your Prometheus CR's serviceMonitorSelector
   autoscaling:
-    # NOTE: needs metrics-server (cpu) or prometheus-adapter (requestRate) in the cluster
-    # see ../../../docs/autoscaling.md for more information
+    # NOTE: autoscaling renders a KEDA ScaledObject: KEDA must be installed in the cluster,
+    # and requestRate/both need Prometheus (keda.prometheusAddress). See ../../../docs/autoscaling.md
     enabled: false
     minReplicas: 1
     maxReplicas: 10
@@ -550,11 +550,11 @@ stac:
     targets:
       # matches `type` value above unless `type: "both"` is selected
       cpu: 75
-      # 'm' units here represents generic milli (one-thousandth) unit instead of 'decimal'
-      # https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale-walkthrough/#quantities
-      # so when the average unit among these pods is <requestRate>/1000 then scale
-      # you can watch the actual/target in real time using `kubectl get hpa/<name>`
-      requestRate: 100000m
+      # requests/second per pod (ingress request rate divided by the replica count)
+      # watch actual/target with `kubectl get hpa <release>-<service>-hpa`
+      requestRate: 100
+    # Custom PromQL returning the service's total requests/second. Empty: derived from ingress.className
+    requestRateQuery: ""
   image:
     name: ghcr.io/stac-utils/stac-fastapi-pgstac
     tag: 7.4.0
@@ -679,8 +679,8 @@ vector:
       interval: 30s
       additionalLabels: {}  # match your Prometheus CR's serviceMonitorSelector
   autoscaling:
-    # NOTE: needs metrics-server (cpu) or prometheus-adapter (requestRate) in the cluster
-    # see ../../../docs/autoscaling.md for more information
+    # NOTE: autoscaling renders a KEDA ScaledObject: KEDA must be installed in the cluster,
+    # and requestRate/both need Prometheus (keda.prometheusAddress). See ../../../docs/autoscaling.md
     enabled: false
     minReplicas: 1
     maxReplicas: 10
@@ -694,11 +694,11 @@ vector:
     targets:
       # matches `type` value above unless `type: "both"` is selected
       cpu: 75
-      # 'm' units here represents generic milli (one-thousandth) unit instead of 'decimal'
-      # https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale-walkthrough/#quantities
-      # so when the average unit among these pods is <requestRate>/1000 then scale
-      # you can watch the actual/target in real time using `kubectl get hpa/<name>`
-      requestRate: 100000m
+      # requests/second per pod (ingress request rate divided by the replica count)
+      # watch actual/target with `kubectl get hpa <release>-<service>-hpa`
+      requestRate: 100
+    # Custom PromQL returning the service's total requests/second. Empty: derived from ingress.className
+    requestRateQuery: ""
   image:
     name: ghcr.io/developmentseed/tipg
     tag: 1.6.1
@@ -884,9 +884,18 @@ knative:
         helm.sh/hook-delete-policy: "before-hook-creation"
 
 ######################
+# KEDA
+######################
+# Autoscaling renders KEDA ScaledObjects; KEDA itself is installed separately.
+keda:
+  # Prometheus URL queried by requestRate/both triggers (required for those types),
+  # e.g. http://prometheus-server.monitoring.svc.cluster.local
+  prometheusAddress: ""
+
+######################
 # OBSERVABILITY
 ######################
-# Prometheus, Grafana, prometheus-adapter and metrics-server are not bundled.
+# Prometheus, Grafana and metrics-server are not bundled.
 # Install them alongside the chart (see docs/observability.md).
 observability:
   # Grafana dashboards shipped as ConfigMaps for a Grafana dashboard sidecar

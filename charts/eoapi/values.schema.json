@@ -1035,6 +1035,16 @@
           }
         }
       }
+    },
+    "keda": {
+      "type": "object",
+      "properties": {
+        "prometheusAddress": {
+          "type": "string",
+          "description": "Prometheus URL queried by KEDA request-rate triggers; required for requestRate/both"
+        }
+      },
+      "additionalProperties": false
     }
   },
   "definitions": {
@@ -1124,10 +1134,15 @@
                   "description": "CPU utilization target"
                 },
                 "requestRate": {
-                  "type": "string",
-                  "description": "Request rate target"
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "description": "Request rate target in requests/second per pod"
                 }
               }
+            },
+            "requestRateQuery": {
+              "type": "string",
+              "description": "Custom PromQL returning the service's total requests/second. Empty: derived from ingress.className"
             }
           }
         },

@@ -8,7 +8,7 @@ templates:
   - templates/services/raster/deployment.yaml
   - templates/services/raster/configmap.yaml
   - templates/services/raster/service.yaml
-  - templates/services/raster/hpa.yaml
+  - templates/services/raster/scaledobject.yaml
 tests:
   - it: "raster deployment defaults"
     set:

@@ -20,7 +20,7 @@ This deployment provides:
 - A PostgreSQL cluster (via PostgreSQL Operator)
 - TLS termination and certificate management
 - Persistent storage with dynamic volume provisioning
-- Horizontal pod autoscaling with custom metrics
+- Horizontal pod autoscaling on CPU and request rate (KEDA)
 - Built-in health checks and monitoring at `/stac/_mgmt/ping`, `/raster/healthz`, `/vector/healthz`
 
 ## Getting Started
