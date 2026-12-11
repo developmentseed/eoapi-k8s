@@ -50,12 +50,11 @@ This will automatically:
 
 If you prefer more control over the installation process:
 
-1. Install the PostgreSQL operator:
+1. Install the [CloudNativePG](cloudnativepg.md) operator:
 ```bash
-helm upgrade --install \
-  --set disable_check_for_upgrades=true pgo \
-  oci://registry.developers.crunchydata.com/crunchydata/pgo \
-  --version 5.8.6
+helm upgrade --install cnpg cloudnative-pg \
+  --repo https://cloudnative-pg.github.io/charts \
+  --namespace cnpg-system --create-namespace --wait
 ```
 
 2. Add the eoAPI helm repository:
@@ -68,6 +67,7 @@ helm repo add eoapi https://devseed.com/eoapi-k8s/
 helm upgrade --install \
   --namespace eoapi \
   --create-namespace \
+  --set postgresql.type=cloudnativepg \
   eoapi eoapi/eoapi
 ```
 

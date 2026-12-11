@@ -77,7 +77,7 @@ annotations:
 
 All required resources are created or updated:
 
-- `PostgresCluster` (Required by all jobs)
+- CloudNativePG `Cluster`, or the deprecated `PostgresCluster` (Required by all jobs)
 - Config: `-pgstac-settings-config`
 - Config: `-initdb-sql-config`
 - Config: `-initdb-json-config`
@@ -165,6 +165,10 @@ spec:
       values: |
         # Optional: override deployment SHA (published charts inject gitSha at release time)
         # gitSha: "$ARGOCD_APP_REVISION"
+
+        # Required. Upgrading from the Crunchy operator: see the CloudNativePG docs first
+        postgresql:
+          type: cloudnativepg
 
         # Database initialization with ArgoCD integration
         pgstacBootstrap:

@@ -88,13 +88,13 @@ stac:
 | Vector  | 8                                | 4-5                                 | Complex spatial queries |
 
 > These numbers assume each eoAPI deployment owns its database (the default
-> `postgrescluster.enabled: true` mode). They are **not** safe defaults when several services share a
+> `postgresql.type: cloudnativepg` mode, or the deprecated `postgrescluster`). They are **not** safe defaults when several services share a
 > single external PostgreSQL — read [External / shared PostgreSQL](#external--shared-postgresql)
 > before enabling autoscaling against a shared database.
 
 ## External / shared PostgreSQL
 
-With `postgrescluster.enabled: false` and an external database (`postgresql.type: external-plaintext`
+With an external database (`postgresql.type: external-plaintext`
 or `external-secret`), the chart no longer provisions or sizes the database. That database is often
 shared — by several eoAPI services and by other services that use the same PostgreSQL — and they all
 compete for one fixed `max_connections`.

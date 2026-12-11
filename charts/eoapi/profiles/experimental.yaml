@@ -10,46 +10,13 @@
 ######################
 # DATABASE
 ######################
-# Database configuration optimized for development
-postgresql:
-  type: "postgrescluster"
+# postgresql.type is required and not set here: choose it at install time
+# (cloudnativepg for new installs; for releases on the Crunchy operator see docs/cloudnativepg.md).
 
-postgrescluster:
-  enabled: true
-  postgresVersion: 16
-  postGISVersion: "3.4"
-  pgBouncerReplicas: 1
-  monitoring: false
-  patroni:
-    dynamicConfiguration:
-      postgresql:
-        pg_hba:
-          - "host all all 0.0.0.0/0 md5"
-        parameters:
-          shared_preload_libraries: pg_stat_statements, auto_explain
-  instances:
-    - name: eoapi
-      replicas: 1
-      dataVolumeClaimSpec:
-        accessModes:
-          - "ReadWriteOnce"
-        resources:
-          requests:
-            storage: "5Gi"
-      resources: {}
-  users:
-    - name: postgres
-      databases:
-        - eoapi
-        - postgres
-      options: "SUPERUSER"
-    - name: eoapi
-      databases:
-        - eoapi
-        - postgres
-      options: "CREATEDB CREATEROLE"
-      password:
-        type: AlphaNumeric
+# Database configuration optimized for development
+cloudnativepg:
+  storage:
+    size: 5Gi
 
 ######################
 # PGSTAC BOOTSTRAP

@@ -73,6 +73,18 @@
       "addLabels": ["manual-review"]
     },
     {
+      "description": "CloudNativePG PostGIS image tags are <postgres major>-<postgis major.minor>-<flavor>: docker versioning would treat the PostGIS part as a fixed suffix and only offer PostgreSQL majors",
+      "matchPackageNames": ["ghcr.io/cloudnative-pg/postgis"],
+      "versioning": "regex:^(?<major>\\d+)-(?<minor>\\d+)\\.(?<patch>\\d+)-(?<compatibility>.+)$"
+    },
+    {
+      "description": "A PostgreSQL major in the PostGIS image is a CloudNativePG major upgrade: approve from the Dependency Dashboard",
+      "matchPackageNames": ["ghcr.io/cloudnative-pg/postgis"],
+      "matchUpdateTypes": ["major"],
+      "dependencyDashboardApproval": true,
+      "addLabels": ["manual-review"]
+    },
+    {
       "description": "Offer each kubectl minor separately, so a one-minor step can be approved",
       "matchPackageNames": ["alpine/kubectl"],
       "separateMultipleMinor": true
@@ -170,6 +182,17 @@
       "depNameTemplate": "pgo",
       "packageNameTemplate": "registry.developers.crunchydata.com/crunchydata/pgo",
       "datasourceTemplate": "docker"
+    },
+    {
+      "customType": "regex",
+      "description": "CloudNativePG operator chart used by scripts/deployment.sh --database cnpg",
+      "managerFilePatterns": ["/^scripts/deployment\\.sh$/"],
+      "matchStrings": [
+        "CNPG_CHART_VERSION=\"\\$\\{CNPG_CHART_VERSION:-(?<currentValue>\\d+\\.\\d+\\.\\d+)"
+      ],
+      "depNameTemplate": "cloudnative-pg",
+      "registryUrlTemplate": "https://cloudnative-pg.github.io/charts",
+      "datasourceTemplate": "helm"
     },
     {
       "customType": "regex",

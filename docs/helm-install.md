@@ -4,19 +4,20 @@ description: "Step-by-step Helm deployment process with custom configurations"
 external_links:
   - name: "eoapi-k8s Repository"
     url: "https://github.com/developmentseed/eoapi-k8s"
-  - name: "PostgreSQL Operator Documentation"
-    url: "https://access.crunchydata.com/documentation/postgres-operator/"
+  - name: "CloudNativePG Documentation"
+    url: "https://cloudnative-pg.io/documentation/current/"
   - name: "Helm Charts Repository"
     url: "https://devseed.com/eoapi-k8s/"
 ---
 
 # Manual Helm Install
 
-0. `eoapi-k8s` depends on the [Crunchydata Postgresql Operator](https://access.crunchydata.com/documentation/postgres-operator/latest/installation/helm). Install that first:
+0. `eoapi-k8s` creates its database with the [CloudNativePG](cloudnativepg.md) operator. Install that first:
 
    ```bash
-   # Check latest version at: https://github.com/CrunchyData/postgres-operator/releases
-   $ helm install --set disable_check_for_upgrades=true pgo oci://registry.developers.crunchydata.com/crunchydata/pgo --version 5.8.6
+   $ helm upgrade --install cnpg cloudnative-pg \
+       --repo https://cloudnative-pg.github.io/charts \
+       --namespace cnpg-system --create-namespace --wait
    ```
 
 1. Add the eoapi repo from https://devseed.com/eoapi-k8s/:
@@ -32,10 +33,12 @@ external_links:
    # Use latest stable version from output above
    ```
 
-3. Optionally override keys/values in the default `values.yaml` with a custom `config.yaml` like below:
+3. Override keys/values in the default `values.yaml` with a custom `config.yaml` like below. `postgresql.type` is required:
 
    ```bash
    $ cat config.yaml
+   postgresql:
+     type: cloudnativepg
    vector:
      enable: false
    pgstacBootstrap:
@@ -63,6 +66,7 @@ external_links:
       $ helm install \
           --namespace eoapi \
           --create-namespace \
+          --set postgresql.type=cloudnativepg \
           eoapi \
           ./eoapi
     ```
