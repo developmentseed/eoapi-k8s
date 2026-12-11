@@ -28,32 +28,26 @@ so we use this helper function to check autoscaling rules
 {{- end -}}
 
 {{/*
-Ensure prometheus-adapter custom metric names match HPA request-rate metrics.
+Fail while tools removed in 1.0 are still enabled: upgrading would delete them,
+including the Prometheus and Grafana volumes and their data.
 */}}
-{{- define "eoapi.validateHpaAdapterMetricAlignment" -}}
-{{- if .Values.monitoring.prometheusAdapter.enabled }}
-{{- $adapter := index .Values "prometheus-adapter" | default dict }}
-{{- $rules := list }}
-{{- if and $adapter.rules $adapter.rules.custom }}
-{{- $rules = $adapter.rules.custom }}
-{{- end }}
-{{- range .Values.apiServices }}
-{{- $service := . }}
-{{- $autoscaling := index $.Values $service "autoscaling" | default dict }}
-{{- if and $autoscaling.enabled (or (eq $autoscaling.type "requestRate") (eq $autoscaling.type "both")) }}
-{{- $expected := include "eoapi.hpaRequestRateMetricName" (dict "service" $service) | trim }}
-{{- $found := false }}
-{{- range $rules }}
-{{- if and .name .name.as (eq .name.as $expected) }}
-{{- $found = true }}
-{{- end }}
-{{- end }}
-{{- if not $found }}
-{{- fail (printf "prometheus-adapter.rules.custom must define name.as %q for request-rate HPA (service %q). See eoapi.hpaRequestRateMetricName in _helpers/services.tpl" $expected $service) }}
-{{- end }}
-{{- end }}
-{{- end }}
-{{- end }}
+{{- define "eoapi.validateRemovedTools" -}}
+{{- $set := list -}}
+{{- $m := .Values.monitoring | default dict -}}
+{{- range $k := list "prometheus" "metricsServer" "prometheusAdapter" -}}
+{{- if (index $m $k | default dict).enabled -}}
+{{- $set = append $set (printf "monitoring.%s.enabled" $k) -}}
+{{- end -}}
+{{- end -}}
+{{- if ((.Values.observability | default dict).grafana | default dict).enabled -}}
+{{- $set = append $set "observability.grafana.enabled" -}}
+{{- end -}}
+{{- if (.Values.knative | default dict).enabled -}}
+{{- $set = append $set "knative.enabled" -}}
+{{- end -}}
+{{- if $set -}}
+{{- fail (printf "%s: these tools are no longer part of the chart, and upgrading would delete them and their data. Follow docs/observability.md#migrating-from-the-bundled-stack, then remove these keys." (join ", " $set)) -}}
+{{- end -}}
 {{- end -}}
 
 {{/*

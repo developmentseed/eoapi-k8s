@@ -4,7 +4,7 @@
 {{- $hasCloudEventsOutput = true }}
 {{- end }}
 {{- end }}
-{{- if and (index .Values "eoapi-notifier").enabled .Values.knative.enabled .Values.knative.cloudEventsSink.enabled $hasCloudEventsOutput }}
+{{- if and (index .Values "eoapi-notifier").enabled .Values.knative.cloudEventsSink.enabled $hasCloudEventsOutput (.Capabilities.APIVersions.Has "serving.knative.dev/v1/Service") }}
 ---
 apiVersion: serving.knative.dev/v1
 kind: Service

@@ -1,0 +1,70 @@
+suite: observability hooks
+templates:
+  - templates/_helpers/core.tpl
+  - templates/monitoring/observability.yaml
+  - templates/core/cloudevents-sink.yaml
+  - templates/core/sink-binding.yaml
+set:
+  gitSha: ABC123
+tests:
+  - it: does not create the dashboards ConfigMap by default
+    template: templates/monitoring/observability.yaml
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: creates the dashboards ConfigMap with the default sidecar label
+    template: templates/monitoring/observability.yaml
+    set:
+      observability.dashboards.enabled: true
+    asserts:
+      - isKind:
+          of: ConfigMap
+      - equal:
+          path: metadata.labels.grafana_dashboard
+          value: "1"
+      - exists:
+          path: data["stac.json"]
+
+  - it: uses custom dashboard labels
+    template: templates/monitoring/observability.yaml
+    set:
+      observability.dashboards.enabled: true
+      observability.dashboards.labels:
+        eoapi_dashboard: "1"
+    asserts:
+      - equal:
+          path: metadata.labels.eoapi_dashboard
+          value: "1"
+
+  - it: skips the CloudEvents sink and SinkBinding without Knative CRDs
+    templates:
+      - templates/core/cloudevents-sink.yaml
+      - templates/core/sink-binding.yaml
+    set:
+      eoapi-notifier:
+        enabled: true
+        outputs:
+          - type: cloudevents
+      knative.cloudEventsSink.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: renders the CloudEvents sink and SinkBinding when Knative CRDs exist
+    templates:
+      - templates/core/cloudevents-sink.yaml
+      - templates/core/sink-binding.yaml
+    capabilities:
+      apiVersions:
+        - serving.knative.dev/v1/Service
+        - sources.knative.dev/v1/SinkBinding
+    set:
+      eoapi-notifier:
+        enabled: true
+        outputs:
+          - type: cloudevents
+      knative.cloudEventsSink.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 1

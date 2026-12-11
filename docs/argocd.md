@@ -192,6 +192,15 @@ spec:
       - "RespectIgnoreAnnotations=true"
 ```
 
+## CRD-Gated Resources
+
+`ServiceMonitor`s and the Knative CloudEvents sink/SinkBinding render only when their
+CRDs exist (`.Capabilities.APIVersions`). Argo CD passes the target cluster's API
+versions to Helm, so they appear once the CRDs are installed; a sync before that skips
+them silently. Install Prometheus Operator / Knative first, or sync again afterwards.
+With plain `helm template` or `--dry-run`, pass `--api-versions` (for example
+`--api-versions serving.knative.dev/v1/Service`).
+
 ## Further Reading
 
 - [ArgoCD Sync Phases and Waves](https://argo-cd.readthedocs.io/en/stable/user-guide/sync-waves/)

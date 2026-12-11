@@ -72,6 +72,13 @@ WARNING: external/shared PostgreSQL + autoscaling
 {{- end }}
 {{- end }}
 
+{{- if and (index .Values "eoapi-notifier").enabled .Values.knative.cloudEventsSink.enabled (not (.Capabilities.APIVersions.Has "serving.knative.dev/v1/Service")) }}
+
+WARNING: knative.cloudEventsSink.enabled=true but Knative Serving is not installed
+  The CloudEvents sink and SinkBinding were not created. Install Knative Serving and
+  Eventing, then run helm upgrade again (see docs/observability.md).
+{{- end }}
+
 {{- if and .Values.ingress.enabled (eq .Values.ingress.className "nginx") }}
 
 WARNING: ingress.className=nginx

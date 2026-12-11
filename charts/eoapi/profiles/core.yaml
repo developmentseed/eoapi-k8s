@@ -145,21 +145,6 @@ docServer:
 eoapi-notifier:
   enabled: false
 
-knative:
-  enabled: false
-
-monitoring:
-  metricsServer:
-    enabled: false
-  prometheus:
-    enabled: false
-  prometheusAdapter:
-    enabled: false
-
-observability:
-  grafana:
-    enabled: false
-
 ######################
 # INGRESS
 ######################
