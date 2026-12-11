@@ -937,12 +937,8 @@
     },
     "knative": {
       "type": "object",
-      "description": "Optional Knative components for CloudEvents and serverless workloads",
+      "description": "Optional CloudEvents sink for eoapi-notifier (rendered only when Knative CRDs exist)",
       "properties": {
-        "enabled": {
-          "type": "boolean",
-          "description": "Enable Knative components"
-        },
         "cloudEventsSink": {
           "type": "object",
           "properties": {
@@ -966,120 +962,31 @@
               "description": "Pod-level securityContext for the cloudevents-sink Knative Service"
             }
           }
-        },
-        "jobs": {
+        }
+      }
+    },
+    "observability": {
+      "type": "object",
+      "description": "Hooks for an observability stack installed alongside the chart",
+      "properties": {
+        "dashboards": {
           "type": "object",
+          "description": "Grafana dashboards shipped as ConfigMaps for a Grafana dashboard sidecar",
           "properties": {
-            "init": {
+            "enabled": {
+              "type": "boolean",
+              "description": "Create the dashboards ConfigMap"
+            },
+            "labels": {
               "type": "object",
-              "properties": {
-                "image": {
-                  "$ref": "#/definitions/containerImage"
-                },
-                "securityContext": {
-                  "type": "object",
-                  "description": "Container-level securityContext for the knative-init container"
-                },
-                "podSecurityContext": {
-                  "type": "object",
-                  "description": "Pod-level securityContext for the knative-init Job"
-                }
+              "description": "Labels the Grafana sidecar watches",
+              "additionalProperties": {
+                "type": "string"
               }
             }
           }
         }
       }
-    },
-    "prometheus": {
-      "type": "object",
-      "description": "Values passed to the prometheus Helm sub-chart",
-      "properties": {
-        "alertmanager": {
-          "type": "object",
-          "additionalProperties": true
-        },
-        "kube-state-metrics": {
-          "type": "object",
-          "additionalProperties": true
-        },
-        "prometheus-node-exporter": {
-          "type": "object",
-          "additionalProperties": true
-        },
-        "prometheus-pushgateway": {
-          "type": "object",
-          "additionalProperties": true
-        },
-        "server": {
-          "type": "object",
-          "additionalProperties": true
-        }
-      },
-      "additionalProperties": true
-    },
-    "prometheus-adapter": {
-      "type": "object",
-      "description": "Values passed to the prometheus-adapter Helm sub-chart",
-      "properties": {
-        "prometheus": {
-          "type": "object",
-          "properties": {
-            "url": {
-              "type": "string",
-              "description": "Prometheus server URL for custom metrics queries"
-            },
-            "port": {
-              "type": "integer",
-              "description": "Prometheus server port"
-            },
-            "path": {
-              "type": "string",
-              "description": "Prometheus server path prefix"
-            }
-          },
-          "additionalProperties": true
-        },
-        "rules": {
-          "type": "object",
-          "properties": {
-            "default": {
-              "type": "boolean",
-              "description": "Enable default prometheus-adapter resource rules"
-            },
-            "custom": {
-              "type": "array",
-              "description": "Custom metrics rules. name.as must match eoapi.hpaRequestRateMetricName per apiServices entry.",
-              "items": {
-                "type": "object",
-                "additionalProperties": true
-              }
-            }
-          },
-          "additionalProperties": true
-        },
-        "resources": {
-          "type": "object",
-          "description": "Resource requests and limits for prometheus-adapter"
-        }
-      },
-      "additionalProperties": true
-    },
-    "grafana": {
-      "type": "object",
-      "description": "Values passed to the grafana Helm sub-chart",
-      "properties": {
-        "initChownData": {
-          "type": "object",
-          "properties": {
-            "enabled": {
-              "type": "boolean",
-              "description": "Run the sub-chart's root busybox init container that chowns /var/lib/grafana when persistence is on; only needed for storage that ignores fsGroup"
-            }
-          },
-          "additionalProperties": true
-        }
-      },
-      "additionalProperties": true
     }
   },
   "definitions": {
@@ -1108,7 +1015,7 @@
           "properties": {
             "enabled": {
               "type": "boolean",
-              "description": "Enable the service's native Prometheus /metrics endpoint (requires monitoring.prometheus.enabled to be scraped)"
+              "description": "Enable the service's native Prometheus /metrics endpoint (scraped by a Prometheus installed alongside the chart)"
             },
             "multiprocess": {
               "type": "boolean",

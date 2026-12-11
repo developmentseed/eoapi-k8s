@@ -10,10 +10,6 @@ knative:
     sinkBinding:
       annotations:
         argocd.argoproj.io/hook: "Sync"
-  jobs:
-    init:
-      annotations:
-        argocd.argoproj.io/hook: "Sync"
 
 pgstacBootstrap:
   configMaps:

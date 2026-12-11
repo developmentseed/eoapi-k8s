@@ -31,7 +31,7 @@
     {
       "description": "Helm chart dependencies - individual PRs",
       "matchManagers": ["helmv3"],
-      "matchFileNames": ["charts/**/Chart.yaml"],
+      "matchFileNames": ["charts/**/Chart.yaml", "scripts/stack/Chart.yaml"],
       "schedule": ["after 10pm every weekday", "before 5am every weekday"],
       "automerge": false,
       "platformAutomerge": false,
@@ -144,7 +144,7 @@
     "managerFilePatterns": ["/charts/.+/values\\.ya?ml$/"]
   },
   "helmv3": {
-    "managerFilePatterns": ["/charts/.+/Chart\\.ya?ml$/"]
+    "managerFilePatterns": ["/charts/.+/Chart\\.ya?ml$/", "/^scripts/stack/Chart\\.ya?ml$/"]
   },
   "customManagers": [
     {

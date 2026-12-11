@@ -1,10 +1,13 @@
-{{- if .Values.observability.grafana.enabled }}
+{{- if .Values.observability.dashboards.enabled }}
 apiVersion: v1
 kind: ConfigMap
 metadata:
   name: {{ .Release.Name }}-dashboards
   labels:
-    eoapi_dashboard: "1"
+    {{- include "eoapi.labels" . | nindent 4 }}
+    {{- with .Values.observability.dashboards.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
 data:
   kubernetes.json: |-
 {{ .Files.Get "data/dashboards/eoAPI-Dashboard.json" | indent 4 }}

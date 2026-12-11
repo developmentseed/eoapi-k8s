@@ -11,9 +11,12 @@ set:
     outputs:
       - type: cloudevents
   knative:
-    enabled: true
     cloudEventsSink:
       enabled: true
+capabilities:
+  apiVersions:
+    - serving.knative.dev/v1/Service
+    - sources.knative.dev/v1/SinkBinding
 values:
   - ../values/argocd.yaml
 tests:
@@ -21,7 +24,6 @@ tests:
     templates:
       - templates/core/cloudevents-sink.yaml
       - templates/core/sink-binding.yaml
-      - templates/core/knative-init.yaml
     asserts:
       - isSubset:
           path: metadata.annotations

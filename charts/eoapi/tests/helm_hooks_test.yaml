@@ -11,9 +11,12 @@ set:
     outputs:
       - type: cloudevents
   knative:
-    enabled: true
     cloudEventsSink:
       enabled: true
+capabilities:
+  apiVersions:
+    - serving.knative.dev/v1/Service
+    - sources.knative.dev/v1/SinkBinding
 tests:
   - it: Knative - service
     template: templates/core/cloudevents-sink.yaml
@@ -33,15 +36,6 @@ tests:
             helm.sh/hook: "post-install,post-upgrade"
             helm.sh/hook-weight: "30"
             helm.sh/hook-delete-policy: "before-hook-creation"
-  - it: Knative - job
-    template: templates/core/knative-init.yaml
-    asserts:
-      - isSubset:
-          path: metadata.annotations
-          content:
-            helm.sh/hook: "post-install,post-upgrade"
-            helm.sh/hook-weight: "0"
-            helm.sh/hook-delete-policy: "before-hook-creation,hook-succeeded"
 
   - it: Pgstacbootstrap - configmap
     template: templates/database/pgstacbootstrap/configmap.yaml

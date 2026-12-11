@@ -37,15 +37,3 @@ requests:
   cpu: 250m
   memory: 256Mi
 {{- end -}}
-
-{{/*
-Grafana specific resources based on observed usage patterns
-*/}}
-{{- define "eoapi.resources.grafana" -}}
-limits:
-  cpu: 100m
-  memory: 200Mi
-requests:
-  cpu: 50m
-  memory: 100Mi
-{{- end -}}
