@@ -33,6 +33,28 @@ spec:
           {{- end }}
           ports:
           - containerPort: 8080
+          livenessProbe:
+            tcpSocket:
+              port: 8080
+            failureThreshold: 3
+            periodSeconds: 15
+            successThreshold: 1
+            timeoutSeconds: 1
+          readinessProbe:
+            httpGet:
+              path: {{ include "eoapi.browserPathPrefix" . }}
+              port: 8080
+            failureThreshold: 3
+            periodSeconds: 15
+            successThreshold: 1
+          startupProbe:
+            httpGet:
+              path: {{ include "eoapi.browserPathPrefix" . }}
+              port: 8080
+            # check every sec for 1 minute
+            periodSeconds: 1
+            failureThreshold: 60
+            successThreshold: 1
           env:
             - name: SB_pathPrefix
               value: {{ include "eoapi.browserPathPrefix" . | quote }}
@@ -71,4 +93,12 @@ spec:
             {{- end }}
           resources:
           {{- toYaml .Values.browser.settings.resources | nindent 12 }}
+          {{- with .Values.browser.settings.extraVolumeMounts }}
+          volumeMounts:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+      {{- with .Values.browser.settings.extraVolumes }}
+      volumes:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
 {{- end }}

@@ -56,3 +56,44 @@ tests:
     asserts:
       - hasDocuments:
           count: 0
+
+  - it: "appends docServer.settings.extraVolumes and extraVolumeMounts after the html volume"
+    set:
+      raster.enabled: false
+      stac.enabled: false
+      vector.enabled: false
+      multidim.enabled: false
+      browser.enabled: false
+      docServer.enabled: true
+      docServer.settings.extraVolumes: [{name: tmp, emptyDir: {}}]
+      docServer.settings.extraVolumeMounts: [{name: tmp, mountPath: /tmp}]
+    template: templates/services/doc-server.yaml
+    documentIndex: 1
+    asserts:
+      - equal:
+          path: spec.template.spec.volumes[1]
+          value: {name: tmp, emptyDir: {}}
+      - equal:
+          path: spec.template.spec.containers[0].volumeMounts[1]
+          value: {name: tmp, mountPath: /tmp}
+
+  - it: "renders liveness, readiness and startup probes"
+    set:
+      raster.enabled: false
+      stac.enabled: false
+      vector.enabled: false
+      multidim.enabled: false
+      browser.enabled: false
+      docServer.enabled: true
+    template: templates/services/doc-server.yaml
+    documentIndex: 1
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.tcpSocket.port
+          value: 8080
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe.httpGet.path
+          value: /
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe.httpGet.path
+          value: /
