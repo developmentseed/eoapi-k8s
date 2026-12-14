@@ -5,11 +5,11 @@ dependencies:
 - name: prometheus
   repository: https://prometheus-community.github.io/helm-charts
   version: 31.2.0
-- name: prometheus-adapter
-  repository: https://prometheus-community.github.io/helm-charts
-  version: 5.4.4
+- name: keda
+  repository: https://kedacore.github.io/charts
+  version: 2.21.1
 - name: grafana
   repository: https://grafana-community.github.io/helm-charts
   version: 15.0.0
-digest: sha256:1e09d96fd1ddeb0a9d94f794b9497f78524f861d678cff456c7fc51018d5851d
-generated: "2026-12-14T17:31:36.414084307+01:00"
+digest: sha256:f82bbaad6a7abd24d029fb6f24724d8f979cf9ea808ce37bab4474cfcb47657e
+generated: "2026-12-14T17:34:22.202498748+01:00"

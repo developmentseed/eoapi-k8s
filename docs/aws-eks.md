@@ -206,7 +206,7 @@ Then set the ingress class in the `config.yaml` you pass to [`helm install`](./h
        enabled: true
    ```
 
-If you enable autoscaling, use `type: "cpu"`: request-rate autoscaling reads ingress-nginx metrics (see [Autoscaling](autoscaling.md)).
+If you enable autoscaling, install KEDA first (see [Autoscaling](autoscaling.md)).
 
 Assert that things are set up correctly:
 

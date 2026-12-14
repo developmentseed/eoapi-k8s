@@ -38,59 +38,8 @@ prometheus:
           action: keep
           regex: "8000"
 
-# Only needed for `autoscaling.type: requestRate|both`. rules.custom[].name.as
-# must match the HPA metric name nginx_ingress_controller_requests_rate_<service>_eoapi.
-prometheus-adapter:
-  fullnameOverride: prometheus-adapter
-  prometheus:
-    # Prometheus from this chart, same namespace
-    url: http://prometheus-server
-    port: 80
-    path: ""
-  rules:
-    default: false
-    # Custom metrics for eoapi service autoscaling
-    # Each service gets its own request rate metric for HPA scaling
-    custom:
-      # Vector service request rate metric
-      - seriesQuery: '{__name__=~"^nginx_ingress_controller_requests$",namespace!=""}'
-        seriesFilters: []
-        resources:
-          template: <<.Resource>>
-        name:
-          matches: ""
-          as: "nginx_ingress_controller_requests_rate_vector_eoapi"
-        metricsQuery: round(sum(rate(<<.Series>>{service="vector",path=~"/vector.*",<<.LabelMatchers>>}[5m])) by (<<.GroupBy>>), 0.001)
-
-      # Raster service request rate metric
-      - seriesQuery: '{__name__=~"^nginx_ingress_controller_requests$",namespace!=""}'
-        seriesFilters: []
-        resources:
-          template: <<.Resource>>
-        name:
-          matches: ""
-          as: "nginx_ingress_controller_requests_rate_raster_eoapi"
-        metricsQuery: round(sum(rate(<<.Series>>{service="raster",path=~"/raster.*",<<.LabelMatchers>>}[5m])) by (<<.GroupBy>>), 0.001)
-
-      # STAC service request rate metric
-      - seriesQuery: '{__name__=~"^nginx_ingress_controller_requests$",namespace!=""}'
-        seriesFilters: []
-        resources:
-          template: <<.Resource>>
-        name:
-          matches: ""
-          as: "nginx_ingress_controller_requests_rate_stac_eoapi"
-        metricsQuery: round(sum(rate(<<.Series>>{service="stac",path=~"/stac.*",<<.LabelMatchers>>}[5m])) by (<<.GroupBy>>), 0.001)
-
-      # Multidim service request rate metric
-      - seriesQuery: '{__name__=~"^nginx_ingress_controller_requests$",namespace!=""}'
-        seriesFilters: []
-        resources:
-          template: <<.Resource>>
-        name:
-          matches: ""
-          as: "nginx_ingress_controller_requests_rate_multidim_eoapi"
-        metricsQuery: round(sum(rate(<<.Series>>{service="multidim",path=~"/multidim.*",<<.LabelMatchers>>}[5m])) by (<<.GroupBy>>), 0.001)
+# Runs the ScaledObjects the chart renders when autoscaling is enabled.
+keda: {}
 
 # Picks up the eoAPI dashboards (observability.dashboards.enabled=true) via the sidecar.
 grafana:
