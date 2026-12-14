@@ -50,7 +50,7 @@ values_include_local_profile() {
 }
 
 # Install the cluster tools the experimental profile expects alongside the chart
-# (scripts/stack: Knative operator, Prometheus, prometheus-adapter, Grafana), then
+# (scripts/stack: Knative operator, Prometheus, KEDA, Grafana), then
 # Knative Serving/Eventing. Versions live in scripts/stack/Chart.yaml (Renovate).
 install_test_stack() {
     local stack_dir="${PROJECT_ROOT}/scripts/stack"
@@ -59,6 +59,7 @@ install_test_stack() {
     helm repo add knative https://knative.github.io/operator --force-update >/dev/null
     helm repo add prometheus-community https://prometheus-community.github.io/helm-charts --force-update >/dev/null
     helm repo add grafana-community https://grafana-community.github.io/helm-charts --force-update >/dev/null
+    helm repo add kedacore https://kedacore.github.io/charts --force-update >/dev/null
     helm dependency build "$stack_dir" || return 1
     helm upgrade --install eoapi-stack "$stack_dir" -n "$NAMESPACE" --wait || return 1
     kubectl apply -f "${stack_dir}/knative.yaml" || return 1
@@ -186,6 +187,8 @@ run_deployment() {
         install_test_stack || return 1
         log_info "Applying experimental profile..."
         helm_cmd="$helm_cmd -f charts/eoapi/profiles/experimental.yaml"
+        # Prometheus from the test stack, for request-rate autoscaling
+        helm_cmd="$helm_cmd --set keda.prometheusAddress=http://prometheus-server.$NAMESPACE.svc.cluster.local"
         testing_mode=true
     fi
 

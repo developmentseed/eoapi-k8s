@@ -1,0 +1,3 @@
+{{- if and .Values.stac.enabled .Values.stac.autoscaling.enabled }}
+{{ include "eoapi.scaledObject" (dict "root" . "service" "stac") }}
+{{- end }}

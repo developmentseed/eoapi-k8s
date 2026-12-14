@@ -81,7 +81,7 @@ The eoAPI CLI provides a unified interface for all operations:
 ```
 
 `deployment run` first installs the test stack the chart no longer bundles, from
-the `scripts/stack/` chart (Prometheus, prometheus-adapter, Grafana, Knative operator)
+the `scripts/stack/` chart (Prometheus, KEDA, Grafana, Knative operator)
 as release `eoapi-stack` in the eoAPI namespace, then Knative Serving/Eventing.
 Versions live in `scripts/stack/Chart.yaml` and are updated by Renovate.
 Autoscaling also needs metrics-server: `cluster start` installs it on k3d; on

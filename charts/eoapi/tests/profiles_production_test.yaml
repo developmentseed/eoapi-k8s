@@ -1,44 +1,44 @@
 suite: production profile release tests
 templates:
   - templates/_helpers/services.tpl
-  - templates/services/stac/hpa.yaml
-  - templates/services/raster/hpa.yaml
+  - templates/services/stac/scaledobject.yaml
+  - templates/services/raster/scaledobject.yaml
   - templates/_helpers/core.tpl
   - templates/monitoring/observability.yaml
 tests:
-  - it: production profile enables cpu-only stac HPA
+  - it: production profile enables a cpu-only stac ScaledObject
     values:
       - ../profiles/production.yaml
     set:
       gitSha: ABC123
-    template: templates/services/stac/hpa.yaml
+    template: templates/services/stac/scaledobject.yaml
     asserts:
       - isKind:
-          of: HorizontalPodAutoscaler
+          of: ScaledObject
       - equal:
-          path: spec.minReplicas
+          path: spec.minReplicaCount
           value: 2
       - lengthEqual:
-          path: spec.metrics
+          path: spec.triggers
           count: 1
       - equal:
-          path: spec.metrics[0].resource.name
+          path: spec.triggers[0].type
           value: cpu
 
-  - it: production profile enables cpu-only raster HPA
+  - it: production profile enables a cpu-only raster ScaledObject
     values:
       - ../profiles/production.yaml
     set:
       gitSha: ABC123
-    template: templates/services/raster/hpa.yaml
+    template: templates/services/raster/scaledobject.yaml
     asserts:
       - isKind:
-          of: HorizontalPodAutoscaler
+          of: ScaledObject
       - lengthEqual:
-          path: spec.metrics
+          path: spec.triggers
           count: 1
       - equal:
-          path: spec.metrics[0].resource.name
+          path: spec.triggers[0].type
           value: cpu
 
   - it: production profile ships Grafana dashboards with the sidecar label

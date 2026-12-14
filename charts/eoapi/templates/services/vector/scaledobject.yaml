@@ -1,0 +1,3 @@
+{{- if and .Values.vector.enabled .Values.vector.autoscaling.enabled }}
+{{ include "eoapi.scaledObject" (dict "root" . "service" "vector") }}
+{{- end }}
