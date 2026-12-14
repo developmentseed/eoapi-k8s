@@ -146,8 +146,10 @@ postgrescluster:
         resources:
           requests:
             storage: "10Gi"
-            cpu: "1024m"
-            memory: "3048Mi"
+      resources:
+        requests:
+          cpu: "1024m"
+          memory: "3048Mi"
   # https://access.crunchydata.com/documentation/postgres-operator/latest/architecture/user-management
   users:
     # `postgres` always has SUPERUSER privileges
