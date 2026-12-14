@@ -56,17 +56,11 @@ Before 1.0, the chart created the HPAs itself and used prometheus-adapter for re
   values files to a plain number (the 0.x docs examples used the `m` form).
   - Don't upgrade with `--reuse-values`: it keeps the 0.x defaults, including `"100000m"`. Pass your
     values with `-f`, or use `--reset-then-reuse-values` (Helm 3.14+).
-  - If you installed with the 0.x `production` profile, it set `requestRate` for you, and
-    `--reset-then-reuse-values` keeps those values, even if you add the 1.0 profile with `-f`. Either
-    pass the 1.0 profile files and your other values files with `-f` and no reuse flag (the 1.0
-    production profile scales on CPU only), or keep `--reset-then-reuse-values` and set plain numbers:
-
-    ```bash
-    helm upgrade eoapi eoapi/eoapi -n eoapi --reset-then-reuse-values \
-      --set stac.autoscaling.targets.requestRate=50 \
-      --set raster.autoscaling.targets.requestRate=30 \
-      --set vector.autoscaling.targets.requestRate=75
-    ```
+  - If you installed with the 0.x `production` profile, it set `requestRate` and the removed
+    `monitoring.*` keys for you, and `--reset-then-reuse-values` keeps them, even if you add the
+    1.0 profile with `-f`. Upgrade without a reuse flag: pass the 1.0 profile files and your other
+    values files with `-f` (the 1.0 production profile scales on CPU only), as in
+    [Migrating from the bundled stack](observability.md#migrating-from-the-bundled-stack).
 
 ## Configuration
 
