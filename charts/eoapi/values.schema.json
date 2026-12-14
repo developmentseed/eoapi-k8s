@@ -720,6 +720,14 @@
               "type": "object",
               "description": "Resource requirements for browser"
             },
+            "extraVolumeMounts": {
+              "type": "array",
+              "description": "Additional volume mounts for the browser container"
+            },
+            "extraVolumes": {
+              "type": "array",
+              "description": "Additional volumes for the browser Deployment"
+            },
             "securityContext": {
               "type": "object",
               "description": "Container-level securityContext for the browser container"
@@ -754,6 +762,14 @@
             "resources": {
               "type": "object",
               "description": "Resource requirements for doc server"
+            },
+            "extraVolumeMounts": {
+              "type": "array",
+              "description": "Additional volume mounts for the doc-server container"
+            },
+            "extraVolumes": {
+              "type": "array",
+              "description": "Additional volumes for the doc-server Deployment"
             },
             "securityContext": {
               "type": "object",

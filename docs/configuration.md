@@ -317,8 +317,25 @@ Unified ingress configuration supporting both NGINX and Traefik:
 | `ingress.host` | Ingress hostname | "" | valid hostname |
 | `ingress.rootPath` | Doc server root path | "" | valid path |
 | `docServer.redirectTo` | Redirect root `/` to this path instead of showing the landing page | "" | e.g. `/browser/` |
+| `docServer.settings.extraVolumes` | Additional volumes for the doc server pod, e.g. writable `emptyDir`s when using `readOnlyRootFilesystem` | `[]` | Array of Kubernetes volumes |
+| `docServer.settings.extraVolumeMounts` | Additional volume mounts for the doc server container | `[]` | Array of Kubernetes volume mounts |
 
 See [Unified Ingress Configuration](unified-ingress.md) for detailed setup.
+
+The doc server image is nginx-based. To run it with `settings.securityContext.readOnlyRootFilesystem: true`, give it writable `emptyDir`s for `/tmp` and `/var/cache/nginx`:
+
+```yaml
+docServer:
+  settings:
+    securityContext:
+      readOnlyRootFilesystem: true
+    extraVolumes:
+      - {name: tmp, emptyDir: {}}
+      - {name: nginx-cache, emptyDir: {}}
+    extraVolumeMounts:
+      - {name: tmp, mountPath: /tmp}
+      - {name: nginx-cache, mountPath: /var/cache/nginx}
+```
 
 ## Service Configuration
 
@@ -422,6 +439,8 @@ Caveats:
 | `browser.catalogImage` | Custom catalog logo/image URL | "" | URL string |
 | `browser.footerLinks` | Custom footer links | `[]` | Array of `{label, url}` objects |
 | `browser.extraEnv` | Extra environment variables for the browser container, e.g. stac-browser `SB_*` config options not covered above (such as `SB_itemsPerPage`) | `[]` | Array of `{name, value}` objects |
+| `browser.settings.extraVolumes` | Additional volumes for the browser pod, e.g. writable `emptyDir`s when using `readOnlyRootFilesystem` | `[]` | Array of Kubernetes volumes |
+| `browser.settings.extraVolumeMounts` | Additional volume mounts for the browser container | `[]` | Array of Kubernetes volume mounts |
 
 Example:
 
@@ -435,6 +454,8 @@ browser:
     - label: "Docs"
       url: "https://docs.example.com/"
 ```
+
+`browser.settings.extraVolumes` and `extraVolumeMounts` take the same form. The browser entrypoint also writes its nginx config and runtime config at start, so it needs further writable paths. Check the image before enabling `readOnlyRootFilesystem` there.
 
 ## Deployment Architecture
 
@@ -460,6 +481,8 @@ All services include health check endpoints with automatic liveness probes:
 | STAC API | `/stac/_mgmt/ping` | HTTP 200, no auth required |
 | Raster API | `/raster/healthz` | HTTP 200, no auth required |
 | Vector API | `/vector/healthz` | HTTP 200, no auth required |
+| STAC Browser | browser path prefix, e.g. `/browser/` | HTTP 200 |
+| Doc server | `/` | HTTP 200 |
 
 The Kubernetes deployment templates automatically configure `livenessProbe` settings for regular health checks. See the [deployment template](https://github.com/developmentseed/eoapi-k8s/blob/main/charts/eoapi/templates/services/deployment.yaml) for probe configuration details.
 
