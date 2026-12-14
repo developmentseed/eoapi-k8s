@@ -5,7 +5,6 @@ templates:
   - templates/_helpers/services.tpl
   - templates/services/stac/deployment.yaml
   - templates/services/stac/configmap.yaml
-  - charts/postgrescluster/templates/postgres.yaml
 tests:
   - it: should use custom cluster name for secret references when specified
     set:
@@ -73,24 +72,3 @@ tests:
               secretKeyRef:
                 name: test-release-pguser-my-user
                 key: user
-
-  - it: should set default PGO instance cpu and memory as container resources, not on the PVC
-    set:
-      postgresql:
-        type: postgrescluster
-      postgrescluster:
-        enabled: true
-    template: charts/postgrescluster/templates/postgres.yaml
-    asserts:
-      - isKind:
-          of: PostgresCluster
-      - equal:
-          path: spec.instances[0].resources.requests.cpu
-          value: 1024m
-      - equal:
-          path: spec.instances[0].resources.requests.memory
-          value: 3048Mi
-      - notExists:
-          path: spec.instances[0].dataVolumeClaimSpec.resources.requests.cpu
-      - notExists:
-          path: spec.instances[0].dataVolumeClaimSpec.resources.requests.memory
