@@ -412,11 +412,13 @@
             },
             "user": {
               "type": "string",
-              "description": "Database user"
+              "pattern": "^[a-z_][a-z0-9_]*$",
+              "description": "Database user (unquoted SQL identifier: lowercase letters, digits, underscores)"
             },
             "database": {
               "type": "string",
-              "description": "Database name"
+              "pattern": "^[a-z_][a-z0-9_]*$",
+              "description": "Database name (unquoted SQL identifier: lowercase letters, digits, underscores)"
             },
             "resources": {
               "type": "object",

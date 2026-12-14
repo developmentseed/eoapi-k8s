@@ -183,7 +183,7 @@ pgstacBootstrap:
   # kubectl image used by service initContainers waiting on pgstac jobs
   waitImage:
     name: alpine/kubectl
-    tag: "1.37.3"
+    tag: "1.37.4"
     pullPolicy: IfNotPresent
   configMaps:
     pgstacSettings:
@@ -406,7 +406,7 @@ raster:
   stacapi:
     image:
       name: ghcr.io/developmentseed/titiler-stacapi
-      tag: 2.3.0
+      tag: 2.3.1
       pullPolicy: IfNotPresent
     command:
       - "uvicorn"
@@ -557,7 +557,7 @@ stac:
     requestRateQuery: ""
   image:
     name: ghcr.io/stac-utils/stac-fastapi-pgstac
-    tag: 7.4.0
+    tag: 7.4.3
     pullPolicy: IfNotPresent
   command:
     - "uvicorn"
@@ -701,7 +701,7 @@ vector:
     requestRateQuery: ""
   image:
     name: ghcr.io/developmentseed/tipg
-    tag: 1.6.1
+    tag: 1.7.0
     pullPolicy: IfNotPresent
   command:
     - "uvicorn"
