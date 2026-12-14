@@ -56,8 +56,33 @@ spec:
         volumeMounts:
         - name: {{ .Release.Name }}-doc-html
           mountPath: /usr/share/nginx/html
+        {{- with (.Values.docServer.settings).extraVolumeMounts }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
         ports:
         - containerPort: 8080
+        livenessProbe:
+          tcpSocket:
+            port: 8080
+          failureThreshold: 3
+          periodSeconds: 15
+          successThreshold: 1
+          timeoutSeconds: 1
+        readinessProbe:
+          httpGet:
+            path: /
+            port: 8080
+          failureThreshold: 3
+          periodSeconds: 15
+          successThreshold: 1
+        startupProbe:
+          httpGet:
+            path: /
+            port: 8080
+          # check every sec for 1 minute
+          periodSeconds: 1
+          failureThreshold: 60
+          successThreshold: 1
         {{- if .Values.docServer.settings }}
         {{- with .Values.docServer.settings.resources }}
         resources:
@@ -72,6 +97,9 @@ spec:
       - name: {{ .Release.Name }}-doc-html
         configMap:
           name: {{ .Release.Name }}-doc-server-html
+      {{- with (.Values.docServer.settings).extraVolumes }}
+      {{- toYaml . | nindent 6 }}
+      {{- end }}
       {{- if .Values.docServer.settings }}
       {{- with .Values.docServer.settings.podSecurityContext }}
       securityContext:

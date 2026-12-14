@@ -27,6 +27,15 @@ tests:
           content:
             name: SB_pathPrefix
             value: "/browser/"
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.tcpSocket.port
+          value: 8080
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe.httpGet.path
+          value: /browser/
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe.httpGet.path
+          value: /browser/
   - it: "stac browser deployment with custom ingress path"
     set:
       raster.enabled: false
@@ -42,6 +51,12 @@ tests:
           content:
             name: SB_pathPrefix
             value: "/stac-browser/"
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe.httpGet.path
+          value: /stac-browser/
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe.httpGet.path
+          value: /stac-browser/
 
   - it: "stac browser service"
     set:
@@ -134,6 +149,9 @@ tests:
                   "redirect_uri": "http://localhost/auth"
                 }
               }
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe.httpGet.path
+          value: /
   - it: "stac browser deployment with custom OIDC_DISCOVERY_URL"
     set:
       raster.enabled: false
@@ -418,3 +436,20 @@ tests:
       - lengthEqual:
           path: spec.template.spec.containers[0].env
           count: 2
+  - it: "stac browser deployment renders browser.settings.extraVolumes and extraVolumeMounts"
+    set:
+      raster.enabled: false
+      stac.enabled: false
+      vector.enabled: false
+      multidim.enabled: false
+      browser.enabled: true
+      browser.settings.extraVolumes: [{name: tmp, emptyDir: {}}]
+      browser.settings.extraVolumeMounts: [{name: tmp, mountPath: /tmp}]
+    template: templates/services/browser/deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.volumes
+          value: [{name: tmp, emptyDir: {}}]
+      - equal:
+          path: spec.template.spec.containers[0].volumeMounts
+          value: [{name: tmp, mountPath: /tmp}]
