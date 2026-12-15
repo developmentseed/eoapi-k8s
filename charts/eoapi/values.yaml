@@ -159,7 +159,7 @@ pgstacBootstrap:
   enabled: true
   image:
     name: ghcr.io/stac-utils/pgstac-pypgstac
-    tag: v0.10.2@sha256:71bb2db9277df41bcd29e2f7e90a37ffb17f3c3b73266309b2dd29713d77b321
+    tag: v0.10.3@sha256:b069b89018787c6c05126ab793596b30dcb03e9d5d6ccbb18bb39a68c3a9df96
     pullPolicy: IfNotPresent
   # kubectl image used by service initContainers waiting on pgstac jobs
   waitImage:
