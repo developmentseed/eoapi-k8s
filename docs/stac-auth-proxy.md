@@ -48,9 +48,9 @@ stac-auth-proxy:
   env:
     UPSTREAM_URL: "http://eoapi-stac:8080"  # Replace 'eoapi' with your release name
     OIDC_DISCOVERY_URL: "https://your-auth-provider.com/.well-known/openid-configuration"
-    # URL the proxy uses for in-pod OIDC health checks at startup (defaults to localhost:8081 for an oauth2-proxy sidecar)
+    # URL the proxy uses at startup and to verify tokens: set it to a discovery URL the pod can reach
     OIDC_DISCOVERY_INTERNAL_URL: "https://your-auth-provider.com/.well-known/openid-configuration"
-    ALLOWED_JWT_AUDIENCES: "https://your-api-audience.com"  # Recommended: should match the audience configured in your identity provider for this API.
+    ALLOWED_JWT_AUDIENCES: "https://your-api-audience.com"  # Required when tokens carry an aud claim: without it, every request with a token gets 401
     ROOT_PATH: "/stac"
     ROOT_PATH_SKIP_PREFIXES: "/raster,/vector,/browser,/multidim"
 ```
@@ -142,7 +142,7 @@ stac-auth-proxy:
   env:
     UPSTREAM_URL: "http://eoapi-stac:8080"
     OIDC_DISCOVERY_URL: "https://your-auth-provider.com/.well-known/openid-configuration"
-    # The same document by an in-cluster address; the proxy verifies tokens with it
+    # The same document by an in-cluster address; the proxy verifies tokens with it (and fetches the signing keys over this hop: use https where your IdP serves it)
     OIDC_DISCOVERY_INTERNAL_URL: "http://your-idp.your-idp-namespace.svc.cluster.local/.well-known/openid-configuration"
     ALLOWED_JWT_AUDIENCES: "your-api-audience"   # oauth2-proxy's client-id
     DEFAULT_PUBLIC: "true"
@@ -160,13 +160,13 @@ stac-auth-proxy:
 The gate still answers first on every route; the proxy then checks the token again and the scope for each write. Settings that must hold across the two layers:
 
 - `ALLOWED_JWT_AUDIENCES` equals oauth2-proxy's `client-id`. Without it, every `/stac` request that carries a token gets 401.
-- Both discovery URLs report the same `issuer` as oauth2-proxy's `oidc-issuer-url`.
+- Both discovery URLs report the same `issuer` as oauth2-proxy's `oidc-issuer-url`, or `OIDC_ISSUER` is set to it.
 - `stac.ingress.enabled` stays `true` (the default): `false` removes `/stac` from the Ingress.
 - Your IdP issues the write scope only to writers, for example a Keycloak client scope with a realm-role scope mapping. Only clients that may write should get tokens with both your API audience and the write scope.
 
 A write without the scope gets 403 with `WWW-Authenticate: Bearer scope="eoapi:write"`. Reads stay open to every token the gate admits.
 
-**Note:** Tested with eoapi-k8s 0.18.1, STAC Auth Proxy v1.4.0 and Keycloak 26.8, behind the gate. Not tested with the gate's CORS middleware or with custom filters.
+**Note:** Tested with eoapi-k8s `develop` at `7899ba6` (unreleased), STAC Auth Proxy v1.4.0 and Keycloak 26.8, behind the gate. Not tested with the gate's CORS middleware or with custom filters.
 
 ## Root Path Behavior
 

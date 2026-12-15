@@ -77,10 +77,10 @@ sequenceDiagram
 
 ## Prerequisites
 
-- Traefik v3 installed from its [Helm chart](https://github.com/traefik/traefik-helm-chart) in namespace `traefik`, with the Kubernetes Ingress and CRD providers enabled and `safeNaming` off (chart defaults)
-- The PostgreSQL operator in namespace `pgo`: add `-n pgo --create-namespace` to the [Quick Start](./quick-start.md) command
+- Traefik v3 installed in namespace `traefik` with [`traefik-values.yaml`](./unified-ingress.md#traefik-ingress-controller), which keeps the Traefik chart's Kubernetes Ingress and CRD providers on and `safeNaming` off
+- The [CloudNativePG](./cloudnativepg.md) operator in namespace `cnpg-system`, as in the [Quick Start](./quick-start.md)
 - An OIDC provider, reachable from the cluster, issuing JWT access tokens with `iss` equal to `oidc-issuer-url` exactly (a trailing slash counts), `aud` set to your API audience, and a `groups` claim
-- A public hostname for eoAPI on the default ports (443, or 80); other ports are not supported
+- A public hostname for eoAPI, served over HTTPS on port 443 (Traefik redirects HTTP to it); other ports are not supported
 
 ## Deployment
 
@@ -143,7 +143,7 @@ metadata: {name: edge, namespace: eoapi}
 spec:
   headers:
     customRequestHeaders: {Forwarded: ""}            # STAC builds response links from this header
-    customResponseHeaders: {Cache-Control: private}  # Keep authorised responses out of shared caches
+    customResponseHeaders: {Cache-Control: private}  # Keep authorised responses out of shared caches; replaces each service's own Cache-Control
 ---
 apiVersion: traefik.io/v1alpha1
 kind: Middleware
@@ -156,7 +156,7 @@ kind: IngressRoute
 metadata: {name: refuse-basic, namespace: eoapi}
 spec:
   routes:
-    # Host must equal ingress.host
+    # Host must equal ingress.host; with ingress.hosts, match each one: Host(`a`) || Host(`b`)
     - match: Host(`eoapi.example.com`) && HeaderRegexp(`Authorization`, `(?i)^basic\s`)
       priority: 100000
       middlewares: [{name: refuse}]
@@ -168,32 +168,37 @@ kubectl create namespace eoapi
 kubectl apply -f gate.yaml
 ```
 
-`refuse-basic` answers 403 to `Authorization: Basic` for the eoAPI host only: oauth2-proxy v7.15.6 also reads tokens from Basic credentials.
+`refuse-basic` answers 403 to `Authorization: Basic` for the eoAPI host only: oauth2-proxy v7.15.6 also reads tokens from Basic credentials, and browsers can resend Basic credentials on their own, which they never do with a Bearer token.
 
 ### 3. Install eoAPI
 
-The chart applies `ingress.annotations` to every Ingress it renders, then its own strip-prefix middleware.
+The chart applies `ingress.annotations` to every Ingress it renders. On the Ingress for the APIs and the doc server, its own strip-prefix middleware runs after yours.
 
 ```yaml
 # values.yaml for eoapi-k8s
+postgresql:
+  type: cloudnativepg
 ingress:
-  className: traefik
+  className: traefik        # Required (the chart default): the gate needs the traefik class
   host: eoapi.example.com   # Required: the only Host the routes answer to
+  entrypoints: websecure    # Required: serve the routes on HTTPS only
   annotations:              # Required on every install and upgrade
     traefik.ingress.kubernetes.io/router.middlewares: eoapi-auth@kubernetescrd,eoapi-edge@kubernetescrd
 ```
 
 ```bash
 helm repo add eoapi https://devseed.com/eoapi-k8s/
-helm upgrade --install eoapi eoapi/eoapi --version 0.18.1 -n eoapi -f values.yaml --timeout 15m
+helm upgrade --install eoapi eoapi/eoapi -n eoapi -f values.yaml --timeout 15m
 kubectl -n eoapi wait --for=condition=Available deploy --all --timeout=10m
 ```
 
 Do not add `--wait`: the services wait for pgstac hook Jobs that Helm starts only after its own wait.
 
+> **Warning:** With `className: nginx`, served by Traefik's Ingress NGINX provider, nothing is gated: that provider ignores `router.middlewares`, so every route stays open. Switch the class to `traefik` first (see [Unified Ingress](./unified-ingress.md#existing-ingress-nginx-clusters)).
+
 ### 4. Restrict in-cluster access
 
-This NetworkPolicy admits traffic to the release namespace only from itself, Traefik and the PostgreSQL operator:
+This NetworkPolicy admits traffic to the release namespace only from itself, Traefik and the CloudNativePG operator (database ports only):
 
 ```yaml
 # netpol.yaml
@@ -206,7 +211,7 @@ spec:
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
-metadata: {name: allow-traefik-same-ns-pgo, namespace: eoapi}
+metadata: {name: allow-traefik-same-ns-cnpg, namespace: eoapi}
 spec:
   podSelector: {}
   policyTypes: [Ingress]
@@ -214,14 +219,20 @@ spec:
     - from:
         - podSelector: {}
         - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: traefik}}  # Namespace of your Traefik
-        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: pgo}}      # Namespace of the PostgreSQL operator
+    - from:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: cnpg-system}}  # Namespace of the CloudNativePG operator
+      ports:
+        - {protocol: TCP, port: 8000}  # Instance status, polled by the operator
+        - {protocol: TCP, port: 5432}
 ```
 
 ```bash
 kubectl apply -f netpol.yaml
 ```
 
-> **Warning:** NetworkPolicy needs a CNI that enforces it, and does not filter traffic from nodes or `hostNetwork` pods. A Prometheus in another namespace needs its own `from` rule.
+On the deprecated `postgresql.type: postgrescluster`, drop the `cnpg-system` rule and add the Crunchy PostgreSQL Operator's namespace to the first `from` list, on all ports (tested with eoapi-k8s 0.18.1 only).
+
+> **Warning:** NetworkPolicy needs a CNI that enforces it, and does not filter traffic from nodes or `hostNetwork` pods. A Prometheus in another namespace that scrapes eoAPI pods (`prometheus.io/scrape` or a ServiceMonitor) needs its own `from` rule.
 
 ### Browser Clients on Another Origin (Optional)
 
@@ -251,44 +262,52 @@ ingress:
 
 ```bash
 kubectl apply -f cors.yaml
-helm upgrade eoapi eoapi/eoapi --version 0.18.1 -n eoapi -f values.yaml --timeout 15m
+helm upgrade eoapi eoapi/eoapi -n eoapi -f values.yaml --timeout 15m
 ```
 
 Also restrict each service's own CORS settings to the same origins.
 
 ## Production Hardening
 
-- **HTTPS only.** Serve the routes on the TLS entrypoint only (plain HTTP gets 404):
+- **A trusted certificate.** Step 3 serves the routes on the TLS entrypoint only. Give the Ingress your certificate:
 
   ```yaml
   ingress:
-    entrypoints: websecure
     tls:
       enabled: true
       secretName: eoapi-tls
   ```
 
-  Then re-run the Basic check in [Verify](#verify) over HTTPS: `refuse-basic` relies on the Traefik chart default `ports.websecure.http.tls.enabled: true`. Certificates: see [Unified Ingress](./unified-ingress.md#setting-up-tls-with-cert-manager).
+  Then re-run the Bearer and Basic checks in [Verify](#verify) together, with a fresh token: `refuse-basic` relies on the Traefik chart default `ports.websecure.http.tls.enabled: true`. Certificates: see [Unified Ingress](./unified-ingress.md#setting-up-tls-with-cert-manager).
 - **Two oauth2-proxy replicas.** Set `replicaCount: 2` in the oauth2-proxy values, so one restarting replica does not stop all traffic.
-- **Grafana.** With observability on, set `grafana.service.type: ClusterIP`.
 
 > **Warning:** The annotation gates only the chart's Ingresses. On a shared Traefik, restrict who can create Ingress and IngressRoute resources, or the namespaces Traefik watches.
 
-On a Traefik dedicated to eoAPI, also gate the entrypoints, so every router is gated:
+On a Traefik dedicated to eoAPI, also gate the `websecure` entrypoint, so every router on it is gated. Edit the existing list in your copy of `traefik-values.yaml`:
 
 ```yaml
-# Traefik Helm values
+# traefik-values.yaml: the websecure list
 ports:
-  web: {http: {middlewares: [eoapi-auth@kubernetescrd, eoapi-edge@kubernetescrd]}}
-  websecure: {http: {middlewares: [eoapi-auth@kubernetescrd, eoapi-edge@kubernetescrd]}}
+  websecure:
+    http:
+      middlewares:
+        - hsts@file
+        - eoapi-auth@kubernetescrd
+        - eoapi-edge@kubernetescrd
 ```
 
-Entrypoint middlewares run before each router's own: with the [CORS middleware](#browser-clients-on-another-origin-optional), put `eoapi-cors@kubernetescrd` first in both lists. They also gate cert-manager HTTP-01 challenges: use DNS-01, or leave `web` ungated. Re-run [Verify](#verify) afterwards.
+- Helm replaces lists instead of merging them: a second values file that sets this list drops `hsts@file`, and a second `ports:` key in the same file drops the HTTP redirect. Keep one list, in one place.
+- Leave `web` as it is: it only redirects to HTTPS, and step 3 keeps every eoAPI route off it.
+- With the [CORS middleware](#browser-clients-on-another-origin-optional), put `eoapi-cors@kubernetescrd` after `hsts@file`.
+- Keep the step 3 annotation. Each request then passes ForwardAuth twice, which costs latency, not safety.
+- Certificates: use DNS-01. HTTP-01 behind a gated entrypoint is not tested.
+
+Re-run [Verify](#verify) afterwards.
 
 ## Verify
 
 ```bash
-HOST=https://eoapi.example.com   # http://... until a trusted certificate is in place
+HOST=https://eoapi.example.com
 TOKEN="..."  # Access token from your IdP, for a member of the allowed group
 
 # Anonymous: expect 401 on every path
@@ -299,12 +318,12 @@ done
 # Bearer token: expect 200
 curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $TOKEN" "$HOST/stac/collections"
 
-# Token sent as Basic credentials: expect 403
+# Token sent as Basic credentials: expect 403. It counts only if the Bearer check above returned 200 (an expired token also gets 403)
 curl -s -o /dev/null -w '%{http_code}\n' \
   -H "Authorization: Basic $(printf '%s:' "$TOKEN" | base64 | tr -d '\n')" "$HOST/stac/collections"
 ```
 
-`000` means curl could not connect or did not trust the certificate.
+`000` means curl could not connect or did not trust the certificate: add `-k` to each `curl` until a trusted certificate is in place. Test over HTTPS only: over HTTP every check returns `301` or `308`, the redirect, and the request never reached the gate.
 
 Before going live, check that the gate fails closed (this stops all traffic):
 
@@ -312,8 +331,8 @@ Before going live, check that the gate fails closed (this stops all traffic):
 N=$(kubectl -n auth get deploy/oauth2-proxy -o jsonpath='{.spec.replicas}')
 kubectl -n auth scale deploy/oauth2-proxy --replicas=0
 kubectl -n auth wait --for=delete pod -l app.kubernetes.io/name=oauth2-proxy --timeout=60s
-# Expect 500, or 000 after 10 s (timeout); never 2xx
-curl -s --max-time 10 -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $TOKEN" "$HOST/stac/collections"
+# Expect 500 (Traefik gives up on the auth call after 30 s); never 2xx or 3xx. 000: curl could not connect or did not trust the certificate
+curl -s --max-time 35 -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $TOKEN" "$HOST/stac/collections"
 kubectl -n auth scale deploy/oauth2-proxy --replicas="$N"
 kubectl -n auth rollout status deploy/oauth2-proxy
 ```
@@ -323,6 +342,7 @@ kubectl -n auth rollout status deploy/oauth2-proxy
 - Only a Bearer token in the `Authorization` header is accepted; tokens in query strings, cookies or other headers get 401.
 - 401: no token, or no `groups` entry equal to `allowed-group` (not Keycloak's `/name` form). 403: expired (refresh it), invalid, wrong audience or `email_verified: false`; a 403 naming a `scope` comes from STAC Auth Proxy.
 - STAC Browser and the doc server require a token too; browser login is not covered here.
-- Not tested: a publicly trusted certificate (a self-signed one was), an IdP outage with two replicas, several `ingress.hosts`, `multidim` behind the gate, HTTP-01 with gated entrypoints, Ingress-creation limits on a shared Traefik, CNIs other than kindnet, and IdPs other than Keycloak and a minimal OIDC issuer.
+- oauth2-proxy logs a malformed `Authorization` header in full, so its logs can hold tokens: restrict who can read them.
+- Not tested: the CORS middleware above, a publicly trusted certificate (a self-signed one was), an IdP outage with two replicas, several `ingress.hosts`, `multidim` behind the gate, HTTP-01 with gated entrypoints, Ingress-creation limits on a shared Traefik, the CloudEvents sink (`eoapi-notifier`) behind the NetworkPolicy, CNIs other than kindnet, and IdPs other than Keycloak and a minimal OIDC issuer.
 
-**Note:** Tested with eoapi-k8s 0.18.1, Traefik v3.8.0 (chart 43.0.0), oauth2-proxy v7.15.6 (chart 10.7.4), STAC Auth Proxy v1.4.0, Keycloak 26.8 and PGO 5.8.6 or 6.0.3.
+**Note:** Tested with eoapi-k8s `develop` at `7899ba6` (unreleased), Traefik v3.7.19 (chart 42.4.1) with `traefik-values.yaml`, oauth2-proxy v7.15.6 (chart 10.7.4), STAC Auth Proxy v1.4.0, Keycloak 26.8 and the CloudNativePG operator 1.30.2 (chart 0.29.2), with and without the entrypoint gate.
