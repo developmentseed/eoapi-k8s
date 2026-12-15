@@ -207,7 +207,6 @@ run_deployment() {
 
     # A values file, not --set, so a -f file that picks another database (e.g. external) wins
     local db_values_file="/tmp/eoapi-db-values-${RELEASE_NAME}.yaml"
-    printf '%s\n' "$db_values" > "$db_values_file"
     helm_cmd="$helm_cmd -f $db_values_file"
 
     # Add custom values files
@@ -263,8 +262,12 @@ EOF
     helm_cmd="$helm_cmd --timeout $deploy_timeout"
 
     log_info "Deploying eoAPI..."
-    local deploy_result=0
-    if eval "$helm_cmd"; then
+    local deploy_result=0 helm_status=0
+    # Written just for helm and removed straight after, so no early return leaves it behind
+    printf '%s\n' "$db_values" > "$db_values_file"
+    eval "$helm_cmd" || helm_status=$?
+    rm -f "$db_values_file"
+    if [[ $helm_status -eq 0 ]]; then
         log_success "eoAPI deployed successfully"
 
         if kubectl get job -n "$NAMESPACE" -l "app=$RELEASE_NAME-pgstac-migrate" >/dev/null 2>&1; then
@@ -313,7 +316,6 @@ EOF
     fi
 
     # Cleanup temporary files
-    rm -f "$db_values_file"
     if [[ "$testing_mode" == "true" ]] && [[ -f "/tmp/stac-auth-proxy-values-${RELEASE_NAME}.yaml" ]]; then
         rm -f "/tmp/stac-auth-proxy-values-${RELEASE_NAME}.yaml"
     fi
