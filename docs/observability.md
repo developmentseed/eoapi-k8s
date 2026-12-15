@@ -28,7 +28,12 @@ hooks to plug eoAPI into them:
 [`scripts/stack/`](../scripts/stack/) is the stack `eoapi-cli deployment run` installs for
 testing: a small chart with Prometheus, KEDA, Grafana and the Knative operator
 (versions in its `Chart.yaml`, values per tool in its `values.yaml`). Use it as a starting
-point, or take a tool's block from `values.yaml` for your own release:
+point, or take a tool's block from `values.yaml` for your own release.
+
+The stack bundles KEDA. If KEDA runs as its own release (see [Autoscaling](autoscaling.md#prerequisites)),
+add `--set keda.enabled=false` to every `eoapi-stack` install and upgrade below: a second KEDA install
+fails on KEDA's CRDs. Don't add it to a stack that already runs KEDA: Helm then removes KEDA and its
+CRDs, which breaks every ScaledObject in the cluster.
 
 ```bash
 helm repo add knative https://knative.github.io/operator
@@ -373,14 +378,22 @@ old release still installed (examples use release and namespace `eoapi`):
    helm upgrade --install metrics-server metrics-server/metrics-server -n kube-system --set apiService.create=false
    ```
 
+   If eoAPI's Ingress has class `nginx` today (`kubectl get ingress -n eoapi`), set
+   `ingress.className: "nginx"` in `values.yaml`: 1.0 sets `traefik` (see
+   [Upgrading from 0.x](autoscaling.md#upgrading-from-0x)).
+
    Then upgrade eoAPI, and straight after it turn the APIService on and install the other
    replacements (see [above](#installing-the-stack-alongside-eoapi)):
 
    ```bash
    helm upgrade eoapi eoapi/eoapi -n eoapi -f values.yaml   # without the removed keys listed above
    helm upgrade metrics-server metrics-server/metrics-server -n kube-system --reuse-values --set apiService.create=true
-   helm upgrade --install eoapi-stack scripts/stack -n eoapi -f stack-values.yaml   # from step 1
+   helm upgrade --install eoapi-stack scripts/stack -n eoapi -f stack-values.yaml --set keda.enabled=false   # from step 1
    ```
+
+   `keda.enabled=false` leaves out the stack's own KEDA: with autoscaling, KEDA runs as its own
+   release, and a second KEDA install fails on KEDA's CRDs. Without autoscaling, no KEDA is needed.
+   Keep the flag on every later upgrade of `eoapi-stack`.
 
    Once `eoapi-stack` has adopted the Knative operator, remove the `keep` annotation from it
    (the step 2 command with `helm.sh/resource-policy-` instead of the three annotations).

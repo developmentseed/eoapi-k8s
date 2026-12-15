@@ -282,7 +282,7 @@ Validate PostgreSQL configuration
 {{- define "eoapi.validatePostgresql" -}}
 {{- include "eoapi.validatePgoUpgrade" . }}
 {{- if not .Values.postgresql.type }}
-  {{- fail "postgresql.type is required. New installs: set it to 'cloudnativepg'. Existing installs on the Crunchy operator: set it to 'postgrescluster' and postgrescluster.enabled to true to keep your database (deprecated), or follow docs/cloudnativepg.md to migrate. Switching a Crunchy install to 'cloudnativepg' without migrating deletes its database." }}
+  {{- fail "postgresql.type is required. New installs: set it to 'cloudnativepg'. Existing installs on the Crunchy operator: set it to 'postgrescluster' and postgrescluster.enabled to true to keep your database (deprecated), or follow docs/cloudnativepg.md to migrate. Switching a Crunchy install to 'cloudnativepg' without migrating deletes its database. Existing installs on the 'nginx' ingress class: also set ingress.className to 'nginx'." }}
 {{- else if eq .Values.postgresql.type "cloudnativepg" }}
   {{- if .Values.postgrescluster.enabled }}
     {{- fail "When postgresql.type is 'cloudnativepg', postgrescluster.enabled must be set to false. To keep the deprecated Crunchy operator, set postgresql.type to 'postgrescluster' (see docs/cloudnativepg.md)" }}

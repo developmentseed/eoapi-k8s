@@ -25,6 +25,10 @@ the HorizontalPodAutoscaler (`<release>-<service>-hpa`).
    helm upgrade --install keda kedacore/keda -n keda --create-namespace
    ```
 
+   The [test stack](observability.md#installing-the-stack-alongside-eoapi) bundles KEDA too. If it
+   is already installed without `keda.enabled=false`, it provides KEDA: skip this step. If you
+   install it after this step, pass it `--set keda.enabled=false` on every install and upgrade.
+
 2. Make the metrics available:
    - **CPU scaling** (`type: "cpu"`): [metrics-server](https://github.com/kubernetes-sigs/metrics-server).
      Most managed clusters and k3s ship it; on minikube run `minikube addons enable metrics-server`.
@@ -48,6 +52,13 @@ Before 1.0, the chart created the HPAs itself and used prometheus-adapter for re
 - Install KEDA before you upgrade. The chart keeps the old HPA name (`<release>-<service>-hpa`) and sets
   `scaledobject.keda.sh/transfer-hpa-ownership`, so KEDA takes over: Helm deletes the old HPA and KEDA
   recreates it under the same name.
+- 1.0 and its profiles set `ingress.className` to `traefik`. If eoAPI's Ingress has class `nginx` today
+  (`kubectl get ingress -n <namespace>`), set `ingress.className: "nginx"` in a values file passed after
+  any profile (`-f profiles/production.yaml -f values.yaml`). Without it, the upgrade fails with
+  `no matches for kind "Middleware"` or, if Traefik's CRDs are installed, moves the Ingress to the `traefik`
+  class, and an ingress-nginx address returns 404 (see
+  [Existing ingress-nginx clusters](unified-ingress.md#existing-ingress-nginx-clusters)). The request-rate query
+  also follows the class.
 - prometheus-adapter is no longer used: request-rate scaling queries Prometheus directly, so set
   `keda.prometheusAddress`. Remove the old adapter keys as described in
   [Migrating from the bundled stack](observability.md#migrating-from-the-bundled-stack).
@@ -58,8 +69,8 @@ Before 1.0, the chart created the HPAs itself and used prometheus-adapter for re
     values with `-f`, or use `--reset-then-reuse-values` (Helm 3.14+).
   - If you installed with the 0.x `production` profile, it set `requestRate` and the removed
     `monitoring.*` keys for you, and `--reset-then-reuse-values` keeps them, even if you add the
-    1.0 profile with `-f`. Upgrade without a reuse flag: pass the 1.0 profile files and your other
-    values files with `-f` (the 1.0 production profile scales on CPU only), as in
+    1.0 profile with `-f`. Upgrade without a reuse flag: pass the 1.0 profile files first, then your
+    other values files, with `-f` (the 1.0 production profile scales on CPU only), as in
     [Migrating from the bundled stack](observability.md#migrating-from-the-bundled-stack).
 
 ## Configuration
