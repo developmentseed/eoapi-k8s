@@ -27,8 +27,9 @@ hooks to plug eoAPI into them:
 
 [`scripts/stack/`](../scripts/stack/) is the stack `eoapi-cli deployment run` installs for
 testing: a small chart with Prometheus, KEDA, Grafana and the Knative operator
-(versions in its `Chart.yaml`, values per tool in its `values.yaml`). Use it as a starting
-point, or take a tool's block from `values.yaml` for your own release.
+(versions in its `Chart.yaml`, values per tool in its `values.yaml`). Set `<tool>.enabled: false`
+(`knative-operator`, `prometheus`, `keda`, `grafana`) to leave out one your cluster already runs.
+Use it as a starting point, or take a tool's block from `values.yaml` for your own release.
 
 The stack bundles KEDA. If KEDA runs as its own release (see [Autoscaling](autoscaling.md#prerequisites)),
 add `--set keda.enabled=false` to every `eoapi-stack` install and upgrade below: a second KEDA install
@@ -329,8 +330,9 @@ old release still installed (examples use release and namespace `eoapi`):
 
 1. Keep the Prometheus and Grafana volumes, and the Grafana admin secret (Grafana keeps
    the admin password stored on its volume). Helm does not delete objects annotated
-   `helm.sh/resource-policy=keep`, so the PVCs stay bound with their data. Leave the
-   annotation on:
+   `helm.sh/resource-policy=keep`, so the PVCs stay bound with their data. Annotate only
+   the PVCs that exist (`kubectl get pvc -n eoapi`): the 0.x chart created `eoapi-grafana`
+   only with the `production` profile. Leave the annotation on:
 
    ```bash
    kubectl annotate pvc -n eoapi eoapi-prometheus-server eoapi-grafana helm.sh/resource-policy=keep
@@ -338,7 +340,8 @@ old release still installed (examples use release and namespace `eoapi`):
    ```
 
    Point the new releases at them. With the stack's provisioned data source, Grafana on its
-   old volume kept restarting until the old data source was deleted. With [`scripts/stack/`](../scripts/stack/) (`stack-values.yaml`):
+   old volume kept restarting until the old data source was deleted. With [`scripts/stack/`](../scripts/stack/) (`stack-values.yaml`;
+   without an `eoapi-grafana` PVC, drop `grafana.persistence` and `deleteDatasources`):
 
    ```yaml
    prometheus:
