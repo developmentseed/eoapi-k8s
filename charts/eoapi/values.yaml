@@ -116,7 +116,11 @@ cloudnativepg:
   resources: {}
   # spec.postgresql.parameters of the Cluster, e.g. max_connections
   parameters: {}
-  annotations: {}
+  # Annotations on the Cluster; yours are merged with these.
+  # keep: helm rollback, helm uninstall and an upgrade that drops the Cluster leave it and its data
+  # in place (see docs/cloudnativepg.md). To turn it off, set it to null in your values.
+  annotations:
+    helm.sh/resource-policy: keep
 
 # Deprecated: Crunchy PostgreSQL Operator (PGO), used when postgresql.type is "postgrescluster".
 # this is declared as a dependency of eoapi in charts/eoapi/Chart.yaml

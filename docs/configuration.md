@@ -44,7 +44,7 @@ With `postgresql.type: "cloudnativepg"` the chart creates a [CloudNativePG](clou
 | `cloudnativepg.storage` | `spec.storage` of the cluster, e.g. `size`, `storageClass` | `size: 10Gi` | |
 | `cloudnativepg.resources` | CPU and memory of each instance | `{}` | |
 | `cloudnativepg.parameters` | PostgreSQL parameters, e.g. `max_connections` | `{}` | |
-| `cloudnativepg.annotations` | Annotations on the cluster resource | `{}` | |
+| `cloudnativepg.annotations` | Annotations on the cluster resource, merged with yours. `keep` leaves the cluster and its data in place on `helm rollback` and `helm uninstall`; set it to `null` to turn it off (see [CloudNativePG](cloudnativepg.md#keeping-the-database)) | `helm.sh/resource-policy: keep` | |
 
 ### Crunchy PostgreSQL Operator (Deprecated)
 
