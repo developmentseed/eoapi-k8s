@@ -44,7 +44,7 @@ ingress:
   rootPath: ""        # Root path for doc server
   host: ""            # Single host (or use hosts array)
   hosts: []           # Multiple hosts (takes precedence over host)
-  annotations: {}     # Custom annotations (chart owns rewrite-target/use-regex/router.middlewares)
+  annotations: {}     # Custom annotations (chart owns rewrite-target/use-regex; your router.middlewares run before the chart's)
   tls:
     enabled: false
     secretName: eoapi-tls
@@ -130,6 +130,8 @@ are chart-owned: `nginx.ingress.kubernetes.io/rewrite-target` and
 `nginx.ingress.kubernetes.io/use-regex` in `ingress.annotations` have no effect.
 `traefik.ingress.kubernetes.io/router.middlewares` is merged instead: the chart appends its
 strip-prefix middleware to yours, so your middlewares run first.
+
+To require a bearer token on every route with Traefik, see [Private API with ForwardAuth](./private-api.md).
 
 Coming from ingress-nginx, note that:
 

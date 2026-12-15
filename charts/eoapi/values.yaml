@@ -50,7 +50,7 @@ ingress:
   host: ""
   # Multiple host domains array - if specified, takes precedence over single host
   # hosts: []
-  # Custom annotations (chart owns rewrite-target/use-regex/router.middlewares)
+  # Custom annotations (chart owns rewrite-target/use-regex; your router.middlewares run before the chart's)
   annotations: {}
   # TLS configuration
   tls:

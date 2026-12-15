@@ -17,6 +17,7 @@
     "autoscaling.md": { "title": "Autoscaling & Monitoring", "slug": "autoscaling" },
     "observability.md": { "title": "Observability", "slug": "observability" },
     "stac-auth-proxy.md": { "title": "STAC Auth Proxy", "slug": "stac-auth-proxy" },
+    "private-api.md": { "title": "Private API with ForwardAuth", "slug": "private-api" },
     "release.md": { "title": "Release Workflow", "slug": "release" },
     "README.md": { "title": "Documentation Guide", "slug": "docs-readme" }
   },
@@ -53,6 +54,7 @@
       "title": "Advanced",
       "children": [
         { "title": "STAC Auth Proxy", "file": "stac-auth-proxy.md" },
+        { "title": "Private API (ForwardAuth)", "file": "private-api.md" },
         { "title": "Release Workflow", "file": "release.md" }
       ]
     }
