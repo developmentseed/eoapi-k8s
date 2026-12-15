@@ -14,9 +14,9 @@
 # - Without it: auto-discovers and port-forwards the *current* cluster's
 #   own database (useful for testing/round-tripping against a dev
 #   deployment), then calls the raw script with the resulting localhost
-#   DSN. Only works when postgresql.type is "postgrescluster" (the chart's
-#   default), since that's what creates the {release}-pguser-postgres admin
-#   secret this depends on.
+#   DSN. Only works when the chart created the database: postgresql.type
+#   "cloudnativepg" ({release}-db-app secret) or the
+#   deprecated "postgrescluster" ({release}-pguser-postgres admin secret).
 
 WRAPPER_DIR="$(dirname "$(readlink -f "$0")")"
 source "$WRAPPER_DIR/lib/common.sh"
@@ -73,7 +73,12 @@ discover_and_forward_dsn() {
     namespace=$(detect_namespace)
     log_info "Using namespace: $namespace"
     release=$(detect_release_name "$namespace")
-    secret_name="${release}-pguser-postgres"
+    # CloudNativePG: the database owner's secret and the selector-based -rw service
+    secret_name="${release}-db-app"
+    if ! kubectl get secret -n "$namespace" "$secret_name" >/dev/null 2>&1; then
+        # Deprecated Crunchy operator (PGO)
+        secret_name="${release}-pguser-postgres"
+    fi
 
     log_info "Looking up database credentials from secret $secret_name..."
     local db_user db_pass db_port db_name
@@ -83,26 +88,30 @@ discover_and_forward_dsn() {
     db_name=$(get_secret_value "$namespace" "$secret_name" "dbname" 2>/dev/null || echo "")
     if [ -z "$db_user" ] || [ -z "$db_pass" ] || [ -z "$db_port" ] || [ -z "$db_name" ]; then
         log_error "Could not read user/password/port/dbname from secret $secret_name in namespace $namespace."
-        log_error "This auto-discovery only works when postgresql.type=postgrescluster."
+        log_error "This auto-discovery only works when postgresql.type is cloudnativepg or postgrescluster."
         log_error "For any other setup, pass --source-dsn/--target-dsn 'postgresql://user:pass@host:port/db' directly."
         return 1
     fi
 
-    # The CrunchyData PGO "-primary" service (what PGHOST/the uri secret
-    # point at) is headless and has no selector -- PGO manages its endpoints
-    # directly for failover, and `kubectl port-forward` can only target a
-    # selector-based Service or a pod. Its postgres-operator.crunchydata.com/
-    # role=master label identifies the current primary pod directly and
-    # survives failovers, so forward to that pod instead.
-    local primary_pod
-    primary_pod=$(get_pod_name "$namespace" "postgres-operator.crunchydata.com/cluster=${release},postgres-operator.crunchydata.com/role=master")
-    if [ -z "$primary_pod" ]; then
-        primary_pod=$(get_pod_name "$namespace" "postgres-operator.crunchydata.com/role=master")
-    fi
-    if [ -z "$primary_pod" ]; then
-        log_error "Could not find the PgSTAC primary pod (label postgres-operator.crunchydata.com/role=master) in namespace $namespace."
-        log_error "Pass --source-dsn/--target-dsn directly instead."
-        return 1
+    local forward_target="svc/${release}-db-rw"
+    if [[ $secret_name == *-pguser-postgres ]]; then
+        # The CrunchyData PGO "-primary" service (what PGHOST/the uri secret
+        # point at) is headless and has no selector -- PGO manages its endpoints
+        # directly for failover, and `kubectl port-forward` can only target a
+        # selector-based Service or a pod. Its postgres-operator.crunchydata.com/
+        # role=master label identifies the current primary pod directly and
+        # survives failovers, so forward to that pod instead.
+        local primary_pod
+        primary_pod=$(get_pod_name "$namespace" "postgres-operator.crunchydata.com/cluster=${release},postgres-operator.crunchydata.com/role=master")
+        if [ -z "$primary_pod" ]; then
+            primary_pod=$(get_pod_name "$namespace" "postgres-operator.crunchydata.com/role=master")
+        fi
+        if [ -z "$primary_pod" ]; then
+            log_error "Could not find the PgSTAC primary pod (label postgres-operator.crunchydata.com/role=master) in namespace $namespace."
+            log_error "Pass --source-dsn/--target-dsn directly instead."
+            return 1
+        fi
+        forward_target="pod/$primary_pod"
     fi
 
     PF_LOG="$(mktemp)"
@@ -113,8 +122,8 @@ discover_and_forward_dsn() {
     }
     trap cleanup EXIT
 
-    log_info "Port-forwarding pod/$primary_pod ($db_port) in namespace $namespace..."
-    kubectl port-forward -n "$namespace" "pod/$primary_pod" ":$db_port" >"$PF_LOG" 2>&1 &
+    log_info "Port-forwarding $forward_target ($db_port) in namespace $namespace..."
+    kubectl port-forward -n "$namespace" "$forward_target" ":$db_port" >"$PF_LOG" 2>&1 &
     PF_PID=$!
 
     local local_port=""
@@ -126,7 +135,7 @@ discover_and_forward_dsn() {
     done
 
     if [ -z "$local_port" ]; then
-        log_error "kubectl port-forward to pod/$primary_pod did not come up in time:"
+        log_error "kubectl port-forward to $forward_target did not come up in time:"
         cat "$PF_LOG" >&2
         return 1
     fi
@@ -148,12 +157,12 @@ discover_and_forward_dsn() {
             sleep 0.2
         done
         if [ -z "$forward_ready" ]; then
-            log_error "Port-forward to pod/$primary_pod came up but Postgres never became reachable through it:"
+            log_error "Port-forward to $forward_target came up but Postgres never became reachable through it:"
             cat "$PF_LOG" >&2
             return 1
         fi
     fi
-    log_info "Forwarded localhost:$local_port -> pod/$primary_pod:$db_port"
+    log_info "Forwarded localhost:$local_port -> $forward_target:$db_port"
 
     local db_user_enc db_pass_enc
     db_user_enc=$(jq -rn --arg v "$db_user" '$v|@uri')

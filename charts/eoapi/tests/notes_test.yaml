@@ -2,14 +2,14 @@ suite: NOTES.txt tests
 templates:
   - templates/NOTES.txt
 tests:
-  - it: warns about the retired ingress-nginx controller with the default className
+  - it: warns about the retired ingress-nginx controller with className nginx
+    set:
+      ingress.className: nginx
     asserts:
       - matchRegexRaw:
           pattern: "WARNING: ingress.className=nginx"
 
-  - it: does not warn with className traefik
-    set:
-      ingress.className: traefik
+  - it: does not warn with the default className (traefik)
     asserts:
       - notMatchRegexRaw:
           pattern: "ingress-nginx"
@@ -20,3 +20,22 @@ tests:
     asserts:
       - notMatchRegexRaw:
           pattern: "ingress-nginx"
+
+  - it: warns when the CloudEvents sink is enabled without Knative
+    set:
+      eoapi-notifier.enabled: true
+      knative.cloudEventsSink.enabled: true
+    asserts:
+      - matchRegexRaw:
+          pattern: "Knative Serving is not installed"
+
+  - it: does not warn about the sink when Knative is installed
+    set:
+      eoapi-notifier.enabled: true
+      knative.cloudEventsSink.enabled: true
+    capabilities:
+      apiVersions:
+        - serving.knative.dev/v1/Service
+    asserts:
+      - notMatchRegexRaw:
+          pattern: "Knative Serving is not installed"

@@ -1,62 +1,55 @@
 suite: production profile release tests
 templates:
   - templates/_helpers/services.tpl
-  - templates/services/stac/hpa.yaml
-  - templates/services/raster/hpa.yaml
-  - charts/grafana/templates/service.yaml
-  - charts/grafana/templates/pvc.yaml
+  - templates/services/stac/scaledobject.yaml
+  - templates/services/raster/scaledobject.yaml
+  - templates/_helpers/core.tpl
+  - templates/monitoring/observability.yaml
 tests:
-  - it: production profile enables stac HPA with adapter metric names
+  - it: production profile enables a cpu-only stac ScaledObject
     values:
       - ../profiles/production.yaml
     set:
       gitSha: ABC123
-    template: templates/services/stac/hpa.yaml
+    template: templates/services/stac/scaledobject.yaml
     asserts:
       - isKind:
-          of: HorizontalPodAutoscaler
+          of: ScaledObject
       - equal:
-          path: spec.minReplicas
+          path: spec.minReplicaCount
           value: 2
+      - lengthEqual:
+          path: spec.triggers
+          count: 1
       - equal:
-          path: spec.metrics[1].pods.metric.name
-          value: nginx_ingress_controller_requests_rate_stac_eoapi
+          path: spec.triggers[0].type
+          value: cpu
 
-  - it: production profile enables raster HPA with adapter metric names
+  - it: production profile enables a cpu-only raster ScaledObject
     values:
       - ../profiles/production.yaml
     set:
       gitSha: ABC123
-    template: templates/services/raster/hpa.yaml
+    template: templates/services/raster/scaledobject.yaml
     asserts:
       - isKind:
-          of: HorizontalPodAutoscaler
+          of: ScaledObject
+      - lengthEqual:
+          path: spec.triggers
+          count: 1
       - equal:
-          path: spec.metrics[1].pods.metric.name
-          value: nginx_ingress_controller_requests_rate_raster_eoapi
+          path: spec.triggers[0].type
+          value: cpu
 
-  - it: "production profile's grafana overrides reach the grafana sub-chart"
+  - it: production profile ships Grafana dashboards with the sidecar label
     values:
       - ../profiles/production.yaml
     set:
       gitSha: ABC123
-    template: charts/grafana/templates/service.yaml
+    template: templates/monitoring/observability.yaml
     asserts:
       - isKind:
-          of: Service
+          of: ConfigMap
       - equal:
-          path: spec.type
-          value: ClusterIP
-
-  - it: "production profile enables grafana persistence with the configured size"
-    values:
-      - ../profiles/production.yaml
-    set:
-      gitSha: ABC123
-    template: charts/grafana/templates/pvc.yaml
-    asserts:
-      - isKind:
-          of: PersistentVolumeClaim
-      - equal:
-          path: spec.resources.requests.storage
-          value: 10Gi
+          path: metadata.labels.grafana_dashboard
+          value: "1"

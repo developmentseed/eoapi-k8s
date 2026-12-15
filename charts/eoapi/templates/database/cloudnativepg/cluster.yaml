@@ -1,0 +1,50 @@
+{{- if eq .Values.postgresql.type "cloudnativepg" }}
+{{- $db := .Values.pgstacBootstrap.settings.database }}
+{{- $user := .Values.pgstacBootstrap.settings.user }}
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: {{ include "eoapi.cloudnativepgName" . }}
+  labels:
+    {{- include "eoapi.labels" . | nindent 4 }}
+  {{- with .Values.cloudnativepg.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  instances: {{ .Values.cloudnativepg.instances }}
+  # The primary's PodDisruptionBudget blocks node drains when there is no replica to fail over to
+  enablePDB: {{ gt (int .Values.cloudnativepg.instances) 1 }}
+  # CloudNativePG reads the PostgreSQL major from the tag, so keep it next to a digest
+  imageName: {{ .Values.cloudnativepg.image.name }}:{{ .Values.cloudnativepg.image.tag }}{{ with .Values.cloudnativepg.image.digest }}@{{ . }}{{ end }}
+  storage:
+    {{- toYaml .Values.cloudnativepg.storage | nindent 4 }}
+  {{- with .Values.cloudnativepg.resources }}
+  resources:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  {{- with .Values.cloudnativepg.parameters }}
+  postgresql:
+    parameters:
+      {{- toYaml . | nindent 6 }}
+  {{- end }}
+  bootstrap:
+    initdb:
+      database: {{ $db }}
+      owner: {{ $user }}
+      # Runs as superuser in the {{ $db }} database: the extensions and roles pgstac needs
+      # https://stac-utils.github.io/pgstac/pypgstac/#option-2-create-user-with-initial-grants
+      postInitApplicationSQL:
+        - CREATE EXTENSION IF NOT EXISTS postgis;
+        - CREATE EXTENSION IF NOT EXISTS btree_gist;
+        - CREATE EXTENSION IF NOT EXISTS unaccent;
+        - CREATE ROLE pgstac_admin;
+        - CREATE ROLE pgstac_read;
+        - CREATE ROLE pgstac_ingest;
+        - ALTER ROLE {{ $user }} WITH CREATEROLE;
+        - ALTER DATABASE {{ $db }} SET search_path TO pgstac, public;
+        - GRANT pgstac_read TO {{ $user }} WITH ADMIN OPTION;
+        - GRANT pgstac_ingest TO {{ $user }} WITH ADMIN OPTION;
+        - GRANT pgstac_admin TO {{ $user }} WITH ADMIN OPTION;
+{{- end }}

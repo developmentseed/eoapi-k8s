@@ -15,8 +15,10 @@ source "${SCRIPT_DIR}/lib/k8s.sh"
 RELEASE_NAME="${RELEASE_NAME:-eoapi}"
 NAMESPACE="${NAMESPACE:-eoapi}"
 readonly PGO_VERSION="${PGO_VERSION:-6.0.3}"
+readonly CNPG_CHART_VERSION="${CNPG_CHART_VERSION:-0.29.2}"
 TIMEOUT="${TIMEOUT:-6m}"
 LOCAL_PROFILE="${LOCAL_PROFILE:-}"
+DATABASE="${DATABASE:-cnpg}"
 # Global array for custom values files
 declare -a VALUES_FILES=()
 
@@ -47,6 +49,28 @@ values_include_local_profile() {
     return 1
 }
 
+# Install the cluster tools the experimental profile expects alongside the chart
+# (scripts/stack: Knative operator, Prometheus, KEDA, Grafana), then
+# Knative Serving/Eventing. Versions live in scripts/stack/Chart.yaml (Renovate).
+install_test_stack() {
+    local stack_dir="${PROJECT_ROOT}/scripts/stack"
+
+    log_info "Installing test stack..."
+    helm repo add knative https://knative.github.io/operator --force-update >/dev/null
+    helm repo add prometheus-community https://prometheus-community.github.io/helm-charts --force-update >/dev/null
+    helm repo add grafana-community https://grafana-community.github.io/helm-charts --force-update >/dev/null
+    helm repo add kedacore https://kedacore.github.io/charts --force-update >/dev/null
+    helm dependency build "$stack_dir" || return 1
+    helm upgrade --install eoapi-stack "$stack_dir" -n "$NAMESPACE" --wait || return 1
+    kubectl apply -f "${stack_dir}/knative.yaml" || return 1
+
+    # The chart renders the CloudEvents sink only once these CRDs exist; its hooks need Knative Ready
+    log_info "Waiting for Knative..."
+    kubectl wait --for=condition=Ready knativeserving/knative-serving -n knative-serving --timeout=600s || return 1
+    kubectl wait --for=condition=Ready knativeeventing/knative-eventing -n knative-eventing --timeout=600s || return 1
+    log_success "Test stack installed"
+}
+
 show_help() {
     cat <<EOF
 Deployment Management for eoAPI
@@ -64,6 +88,7 @@ OPTIONS:
     -n, --namespace Set Kubernetes namespace
     -f, --values    Additional Helm values file(s) (can be specified multiple times)
     --profile TYPE  Local cluster profile: k3d (Traefik) or minikube (NGINX)
+    --database TYPE Database operator: cnpg (CloudNativePG, default) or pgo (deprecated Crunchy operator)
     --release NAME  Helm release name (default: ${RELEASE_NAME})
     --timeout TIME  Deployment timeout (default: ${TIMEOUT})
 
@@ -73,6 +98,9 @@ EXAMPLES:
 
     # Deploy eoAPI on minikube
     $(basename "$0") run --profile minikube
+
+    # Deploy eoAPI on k3d with the deprecated Crunchy operator (PGO)
+    $(basename "$0") run --profile k3d --database pgo
 
     # Deploy with custom values
     $(basename "$0") run --profile k3d -f examples/browser-customization.yaml
@@ -100,17 +128,50 @@ run_deployment() {
 
     create_namespace "$NAMESPACE"
 
-    log_info "Installing PostgreSQL Operator v${PGO_VERSION}..."
-    if helm list -q | grep -q "^pgo$"; then
-        helm upgrade pgo oci://registry.developers.crunchydata.com/crunchydata/pgo \
-            --version "$PGO_VERSION" --set disable_check_for_upgrades=true
-    else
-        helm install pgo oci://registry.developers.crunchydata.com/crunchydata/pgo \
-            --version "$PGO_VERSION" --set disable_check_for_upgrades=true
+    # A -f file that selects an external database brings its own; the last file setting the type wins, as in Helm
+    local db_choice="$DATABASE" values_file db_type
+    if [[ ${#VALUES_FILES[@]} -gt 0 ]]; then
+        check_requirements yq || return 1
+        for values_file in "${VALUES_FILES[@]}"; do
+            db_type=$(yq -r '.postgresql.type // ""' "$values_file" 2>/dev/null) || db_type=""
+            if [[ $db_type == external-* ]]; then db_choice=external; elif [[ -n $db_type ]]; then db_choice="$DATABASE"; fi
+        done
     fi
 
-    log_info "Waiting for PGO to be ready..."
-    kubectl wait --for=condition=Available deployment/pgo --timeout=300s
+    local notifier_secret="$RELEASE_NAME-db-app" db_values=$'postgresql:\n  type: cloudnativepg'
+    case "$db_choice" in
+        external)
+            log_info "Values select an external database: no operator install; set the notifier's existingSecret in your values"
+            notifier_secret=""
+            ;;
+        pgo)
+            # Deprecated: remove this branch and the --database option when PGO support is removed
+            log_info "Installing PostgreSQL Operator v${PGO_VERSION}..."
+            if helm list -q | grep -q "^pgo$"; then
+                helm upgrade pgo oci://registry.developers.crunchydata.com/crunchydata/pgo \
+                    --version "$PGO_VERSION" --set disable_check_for_upgrades=true
+            else
+                helm install pgo oci://registry.developers.crunchydata.com/crunchydata/pgo \
+                    --version "$PGO_VERSION" --set disable_check_for_upgrades=true
+            fi
+
+            log_info "Waiting for PGO to be ready..."
+            kubectl wait --for=condition=Available deployment/pgo --timeout=300s
+            notifier_secret="$RELEASE_NAME-pguser-eoapi"
+            db_values=$'postgresql:\n  type: postgrescluster\npostgrescluster:\n  enabled: true'
+            ;;
+        cnpg)
+            log_info "Installing CloudNativePG operator (chart v${CNPG_CHART_VERSION})..."
+            helm upgrade --install cnpg cloudnative-pg \
+                --repo https://cloudnative-pg.github.io/charts \
+                --version "$CNPG_CHART_VERSION" \
+                --namespace cnpg-system --create-namespace --wait
+            ;;
+        *)
+            log_error "Unknown database: $DATABASE (expected pgo or cnpg)"
+            return 1
+            ;;
+    esac
 
     cd "$PROJECT_ROOT"
     log_info "Building Helm dependencies from Chart.lock..."
@@ -123,8 +184,11 @@ run_deployment() {
     local testing_mode=false
 
     if [[ -f "charts/eoapi/profiles/experimental.yaml" ]]; then
+        install_test_stack || return 1
         log_info "Applying experimental profile..."
         helm_cmd="$helm_cmd -f charts/eoapi/profiles/experimental.yaml"
+        # Prometheus from the test stack, for request-rate autoscaling
+        helm_cmd="$helm_cmd --set keda.prometheusAddress=http://prometheus-server.$NAMESPACE.svc.cluster.local"
         testing_mode=true
     fi
 
@@ -141,6 +205,10 @@ run_deployment() {
         fi
     fi
 
+    # A values file, not --set, so a -f file that picks another database (e.g. external) wins
+    local db_values_file="/tmp/eoapi-db-values-${RELEASE_NAME}.yaml"
+    helm_cmd="$helm_cmd -f $db_values_file"
+
     # Add custom values files
     if [[ ${#VALUES_FILES[@]} -gt 0 ]]; then
         for values_file in "${VALUES_FILES[@]}"; do
@@ -154,8 +222,10 @@ run_deployment() {
         done
     fi
 
-    helm_cmd="$helm_cmd --set eoapi-notifier.config.sources[0].type=pgstac"
-    helm_cmd="$helm_cmd --set eoapi-notifier.config.sources[0].config.connection.existingSecret.name=$RELEASE_NAME-pguser-eoapi"
+    if [[ -n "$notifier_secret" ]]; then
+        helm_cmd="$helm_cmd --set eoapi-notifier.config.sources[0].type=pgstac"
+        helm_cmd="$helm_cmd --set eoapi-notifier.config.sources[0].config.connection.existingSecret.name=$notifier_secret"
+    fi
 
     # Set UPSTREAM_URL and OIDC_DISCOVERY_URL dynamically for stac-auth-proxy when testing mode is enabled
     # Testing mode enables stac-auth-proxy, so we need to set the correct service names
@@ -186,15 +256,18 @@ EOF
 
     if is_ci; then
         log_info "Applying CI-specific configurations..."
-        helm_cmd="$helm_cmd --set prometheus-adapter.prometheus.url=http://$RELEASE_NAME-prometheus-server.$NAMESPACE.svc.cluster.local"
         testing_mode=true
     fi
 
     helm_cmd="$helm_cmd --timeout $deploy_timeout"
 
     log_info "Deploying eoAPI..."
-    local deploy_result=0
-    if eval "$helm_cmd"; then
+    local deploy_result=0 helm_status=0
+    # Written just for helm and removed straight after, so no early return leaves it behind
+    printf '%s\n' "$db_values" > "$db_values_file"
+    eval "$helm_cmd" || helm_status=$?
+    rm -f "$db_values_file"
+    if [[ $helm_status -eq 0 ]]; then
         log_success "eoAPI deployed successfully"
 
         if kubectl get job -n "$NAMESPACE" -l "app=$RELEASE_NAME-pgstac-migrate" >/dev/null 2>&1; then
@@ -229,24 +302,13 @@ EOF
         log_info "Available services:"
         kubectl get svc -n "$NAMESPACE" -l "app.kubernetes.io/instance=$RELEASE_NAME"
 
-        # Wait for monitoring stack if deployed
-        if kubectl get deployment -l app.kubernetes.io/name=prometheus -n "$NAMESPACE" &>/dev/null; then
-            log_info "Waiting for monitoring components..."
-            kubectl wait --for=condition=Ready pod -l app.kubernetes.io/component=server,app.kubernetes.io/name=prometheus -n "$NAMESPACE" --timeout=120s &
-            kubectl wait --for=condition=Ready pod -l app.kubernetes.io/name=grafana -n "$NAMESPACE" --timeout=120s &
-            kubectl wait --for=condition=Ready pod -l app.kubernetes.io/name=prometheus-adapter -n "$NAMESPACE" --timeout=120s &
-            wait # Wait for all background jobs
-            log_success "Monitoring stack ready"
-            kubectl get hpa -n "$NAMESPACE" 2>/dev/null || true
-        fi
-
-        # Wait for chart metrics-server (enabled on minikube profile)
-        if kubectl get deployment -l app.kubernetes.io/name=metrics-server -n "$NAMESPACE" &>/dev/null; then
-            log_info "Waiting for metrics-server..."
-            kubectl wait --for=condition=Available deployment -l app.kubernetes.io/name=metrics-server -n "$NAMESPACE" --timeout=180s || {
-                log_warn "metrics-server deployment may not be ready yet"
+        # HPAs ignore CPU samples from just-started pods; wait until they can compute metrics
+        if [[ -n "$(kubectl get hpa -n "$NAMESPACE" -o name 2>/dev/null)" ]]; then
+            log_info "Waiting for HPA metrics..."
+            kubectl wait --for=condition=ScalingActive hpa --all -n "$NAMESPACE" --timeout=300s || {
+                log_warn "Some HPAs have no metrics yet"
             }
-            wait_for_metrics_api 120 || true
+            kubectl get hpa -n "$NAMESPACE"
         fi
     else
         log_error "Deployment failed"
@@ -359,6 +421,10 @@ main() {
                 ;;
             --profile)
                 LOCAL_PROFILE="$2"
+                shift 2
+                ;;
+            --database)
+                DATABASE="$2"
                 shift 2
                 ;;
             run|debug)

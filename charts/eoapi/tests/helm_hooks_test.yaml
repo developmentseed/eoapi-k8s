@@ -1,5 +1,7 @@
 suite: helm hooks are correctly applied
 set:
+  postgresql:
+    type: cloudnativepg
   pgstacBootstrap:
     enabled: true
     settings:
@@ -11,9 +13,12 @@ set:
     outputs:
       - type: cloudevents
   knative:
-    enabled: true
     cloudEventsSink:
       enabled: true
+capabilities:
+  apiVersions:
+    - serving.knative.dev/v1/Service
+    - sources.knative.dev/v1/SinkBinding
 tests:
   - it: Knative - service
     template: templates/core/cloudevents-sink.yaml
@@ -33,15 +38,6 @@ tests:
             helm.sh/hook: "post-install,post-upgrade"
             helm.sh/hook-weight: "30"
             helm.sh/hook-delete-policy: "before-hook-creation"
-  - it: Knative - job
-    template: templates/core/knative-init.yaml
-    asserts:
-      - isSubset:
-          path: metadata.annotations
-          content:
-            helm.sh/hook: "post-install,post-upgrade"
-            helm.sh/hook-weight: "0"
-            helm.sh/hook-delete-policy: "before-hook-creation,hook-succeeded"
 
   - it: Pgstacbootstrap - configmap
     template: templates/database/pgstacbootstrap/configmap.yaml
@@ -63,6 +59,9 @@ tests:
 
   - it: Pgstacbootstrap - eoap-superuser-initdb
     template: templates/database/pgstacbootstrap/eoap-superuser-initdb.yaml
+    set:
+      postgresql.type: postgrescluster
+      postgrescluster.enabled: true
     asserts:
       - isSubset:
           path: metadata.annotations

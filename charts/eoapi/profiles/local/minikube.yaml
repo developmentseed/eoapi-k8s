@@ -8,6 +8,7 @@
 #   eoapi-cli deployment run --profile minikube
 #
 # Note: This profile inherits all settings from experimental.yaml and only overrides minikube-specific values
+# Autoscaling needs metrics-server: `minikube addons enable metrics-server`
 
 ######################
 # MINIKUBE SPECIFIC INGRESS
@@ -20,33 +21,13 @@ ingress:
 # POSTGRESQL RESOURCES
 ######################
 # Reduce PostgreSQL resources for local minikube development
-postgrescluster:
-  instances:
-    - name: "postgres"
-      replicas: 1
-      dataVolumeClaimSpec:
-        accessModes:
-          - "ReadWriteOnce"
-        resources:
-          requests:
-            storage: "1Gi"
-      resources:
-        requests:
-          cpu: "100m"
-          memory: "512Mi"
-        limits:
-          cpu: "500m"
-          memory: "1Gi"
-
-######################
-# MONITORING
-######################
-# Keep metrics-server enabled as minikube may not provide it by default
-monitoring:
-  metricsServer:
-    enabled: true
-
-# Minikube kubelet certs use the node IP without matching SANs; skip TLS verify.
-metrics-server:
-  args:
-    - --kubelet-insecure-tls
+cloudnativepg:
+  storage:
+    size: 1Gi
+  resources:
+    requests:
+      cpu: "100m"
+      memory: "512Mi"
+    limits:
+      cpu: "500m"
+      memory: "1Gi"

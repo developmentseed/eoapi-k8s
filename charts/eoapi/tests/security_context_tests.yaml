@@ -15,7 +15,6 @@ templates:
   - templates/services/browser/deployment.yaml
   - templates/services/doc-server.yaml
   - templates/testing/deployment.yaml
-  - templates/core/knative-init.yaml
   - templates/core/cloudevents-sink.yaml
   - templates/database/pgstacbootstrap/job.yaml
   - templates/database/pgstacbootstrap/eoap-superuser-initdb.yaml
@@ -55,13 +54,15 @@ tests:
   - it: cloudevents-sink securityContext and podSecurityContext are absent by default
     set:
       knative:
-        enabled: true
         cloudEventsSink:
           enabled: true
       eoapi-notifier:
         enabled: true
         outputs:
           - type: cloudevents
+    capabilities:
+      apiVersions:
+        - serving.knative.dev/v1/Service
     template: templates/core/cloudevents-sink.yaml
     asserts:
       - notExists:
@@ -81,20 +82,6 @@ tests:
             runAsNonRoot: true
             runAsUser: 65534
             runAsGroup: 65534
-
-  - it: knative-init keeps its historical default securityContext
-    set:
-      knative.enabled: true
-    template: templates/core/knative-init.yaml
-    asserts:
-      - equal:
-          path: spec.template.spec.containers[0].securityContext
-          value:
-            runAsNonRoot: true
-            runAsUser: 65534
-            runAsGroup: 65534
-      - notExists:
-          path: spec.template.spec.securityContext
 
   - it: stac accepts a hardened securityContext and podSecurityContext override
     set:
@@ -263,32 +250,9 @@ tests:
       - notExists:
           path: spec.template.spec.containers[0].securityContext
 
-  - it: knative.jobs.init.securityContext and podSecurityContext are overridable
-    set:
-      knative.enabled: true
-      knative.jobs.init.securityContext:
-        runAsNonRoot: true
-        runAsUser: 1000
-        runAsGroup: 1000
-      knative.jobs.init.podSecurityContext:
-        fsGroup: 1000
-    template: templates/core/knative-init.yaml
-    asserts:
-      - equal:
-          path: spec.template.spec.containers[0].securityContext
-          value:
-            runAsNonRoot: true
-            runAsUser: 1000
-            runAsGroup: 1000
-      - equal:
-          path: spec.template.spec.securityContext
-          value:
-            fsGroup: 1000
-
   - it: knative.cloudEventsSink.securityContext and podSecurityContext are overridable
     set:
       knative:
-        enabled: true
         cloudEventsSink:
           enabled: true
           securityContext:
@@ -299,6 +263,9 @@ tests:
         enabled: true
         outputs:
           - type: cloudevents
+    capabilities:
+      apiVersions:
+        - serving.knative.dev/v1/Service
     template: templates/core/cloudevents-sink.yaml
     asserts:
       - equal:

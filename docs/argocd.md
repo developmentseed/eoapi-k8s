@@ -77,7 +77,7 @@ annotations:
 
 All required resources are created or updated:
 
-- `PostgresCluster` (Required by all jobs)
+- CloudNativePG `Cluster`, or the deprecated `PostgresCluster` (Required by all jobs)
 - Config: `-pgstac-settings-config`
 - Config: `-initdb-sql-config`
 - Config: `-initdb-json-config`
@@ -166,6 +166,10 @@ spec:
         # Optional: override deployment SHA (published charts inject gitSha at release time)
         # gitSha: "$ARGOCD_APP_REVISION"
 
+        # Required. Upgrading from the Crunchy operator: see the CloudNativePG docs first
+        postgresql:
+          type: cloudnativepg
+
         # Database initialization with ArgoCD integration
         pgstacBootstrap:
           enabled: true
@@ -176,7 +180,7 @@ spec:
         # Ingress setup
         ingress:
           enabled: true
-          className: "nginx"
+          className: "traefik"
           host: "eoapi.example.com"
 
   destination:
@@ -191,6 +195,15 @@ spec:
       - "CreateNamespace=true"
       - "RespectIgnoreAnnotations=true"
 ```
+
+## CRD-Gated Resources
+
+`ServiceMonitor`s and the Knative CloudEvents sink/SinkBinding render only when their
+CRDs exist (`.Capabilities.APIVersions`). Argo CD passes the target cluster's API
+versions to Helm, so they appear once the CRDs are installed; a sync before that skips
+them silently. Install Prometheus Operator / Knative first, or sync again afterwards.
+With plain `helm template` or `--dry-run`, pass `--api-versions` (for example
+`--api-versions serving.knative.dev/v1/Service`).
 
 ## Further Reading
 

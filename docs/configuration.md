@@ -31,16 +31,24 @@ Most fields have sensible defaults. Deployment git SHA is injected at chart publ
 
 ## Database Configuration
 
-### PostgreSQL Cluster (Default)
+`postgresql.type` has no default: set it to choose the database. The chart fails to render until it is set. This makes upgrades from the Crunchy operator stop instead of silently replacing the database.
 
-Using Crunchydata's PostgreSQL Operator (`postgresql.type: "postgrescluster"`):
+### CloudNativePG Cluster (Recommended)
+
+With `postgresql.type: "cloudnativepg"` the chart creates a [CloudNativePG](cloudnativepg.md) cluster. Install the CloudNativePG operator first.
 
 | **Values Key** | **Description** | **Default** | **Choices** |
 |:--------------|:----------------|:------------|:------------|
-| `postgrescluster.enabled` | Enable PostgreSQL cluster. Must be set to `false` when using external databases | true | true/false |
-| `postgrescluster.name` | Cluster name | Release name | any valid k8s name |
-| `postgrescluster.postgresVersion` | PostgreSQL version | 16 | supported versions |
-| `postgrescluster.postGISVersion` | PostGIS version | "3.4" | supported versions |
+| `cloudnativepg.image` | PostGIS image: `name`, `tag` and optional `digest` (the tag stays required) | `ghcr.io/cloudnative-pg/postgis:16-3.7-standard-bookworm` | CloudNativePG PostGIS images |
+| `cloudnativepg.instances` | Number of PostgreSQL instances (primary plus replicas); with 1 the primary has no PodDisruptionBudget | 1 | 1 or more |
+| `cloudnativepg.storage` | `spec.storage` of the cluster, e.g. `size`, `storageClass` | `size: 10Gi` | |
+| `cloudnativepg.resources` | CPU and memory of each instance | `{}` | |
+| `cloudnativepg.parameters` | PostgreSQL parameters, e.g. `max_connections` | `{}` | |
+| `cloudnativepg.annotations` | Annotations on the cluster resource, merged with yours. `keep` leaves the cluster and its data in place on `helm rollback` and `helm uninstall`; set it to `null` to turn it off (see [CloudNativePG](cloudnativepg.md#keeping-the-database)) | `helm.sh/resource-policy: keep` | |
+
+### Crunchy PostgreSQL Operator (Deprecated)
+
+`postgresql.type: "postgrescluster"` with `postgrescluster.enabled: true` still creates a cluster with the Crunchy PostgreSQL Operator (PGO), configured under `postgrescluster`. It is deprecated: see [CloudNativePG](cloudnativepg.md#migrating-from-the-crunchy-operator-pgo) to migrate.
 
 ### External Database
 
@@ -77,7 +85,7 @@ postgresql:
     database: "eoapi"  # can also be in secret
 ```
 
-> **Shared external databases + autoscaling:** Setting `postgrescluster.enabled: false` removes the
+> **Shared external databases + autoscaling:** An external database removes the
 > chart's implicit per-deployment database sizing. If the external database is shared by multiple
 > eoAPI services and other services that use the same PostgreSQL, and you enable HPA, you **must**
 > set explicit `WEB_CONCURRENCY` and `DB_MAX_CONN_SIZE` caps or risk exhausting `max_connections`.
@@ -304,13 +312,30 @@ Unified ingress configuration supporting both NGINX and Traefik:
 | **Values Key** | **Description** | **Default** | **Choices** |
 |:--------------|:----------------|:------------|:------------|
 | `ingress.enabled` | Enable ingress | true | true/false |
-| `ingress.className` | Ingress controller | "nginx" | "nginx", "traefik" |
+| `ingress.className` | Ingress controller | "traefik" | "traefik", "nginx" |
 | `ingress.entrypoints` | Traefik router entrypoints (Traefik only) | "" (all entrypoints) | e.g. `"websecure"`, `"web,websecure"`, `"web"` |
 | `ingress.host` | Ingress hostname | "" | valid hostname |
 | `ingress.rootPath` | Doc server root path | "" | valid path |
 | `docServer.redirectTo` | Redirect root `/` to this path instead of showing the landing page | "" | e.g. `/browser/` |
+| `docServer.settings.extraVolumes` | Additional volumes for the doc server pod, e.g. writable `emptyDir`s when using `readOnlyRootFilesystem` | `[]` | Array of Kubernetes volumes |
+| `docServer.settings.extraVolumeMounts` | Additional volume mounts for the doc server container | `[]` | Array of Kubernetes volume mounts |
 
 See [Unified Ingress Configuration](unified-ingress.md) for detailed setup.
+
+The doc server image is nginx-based. To run it with `settings.securityContext.readOnlyRootFilesystem: true`, give it writable `emptyDir`s for `/tmp` and `/var/cache/nginx`:
+
+```yaml
+docServer:
+  settings:
+    securityContext:
+      readOnlyRootFilesystem: true
+    extraVolumes:
+      - {name: tmp, emptyDir: {}}
+      - {name: nginx-cache, emptyDir: {}}
+    extraVolumeMounts:
+      - {name: tmp, mountPath: /tmp}
+      - {name: nginx-cache, mountPath: /var/cache/nginx}
+```
 
 ## Service Configuration
 
@@ -322,7 +347,7 @@ Each service (stac, raster, vector, multidim) supports:
 | `{service}.image.name` | Container image | varies | valid image |
 | `{service}.image.tag` | Image tag | varies | valid tag |
 | `{service}.autoscaling.enabled` | Enable HPA | false | true/false |
-| `{service}.autoscaling.type` | Scaling metric | "requestRate" | "cpu", "requestRate", "both" |
+| `{service}.autoscaling.type` | Scaling metric | "cpu" | "cpu", "requestRate", "both" |
 
 Example service configuration:
 ```yaml
@@ -332,10 +357,13 @@ raster:
     enabled: true
     minReplicas: 2
     maxReplicas: 10
-    type: "requestRate"
+    type: "cpu"
     targets:
       cpu: 75
-      requestRate: "100000m"
+  settings:
+    resources:
+      requests:
+        cpu: "500m"
 ```
 
 ### Raster Alternate Assets
@@ -411,6 +439,8 @@ Caveats:
 | `browser.catalogImage` | Custom catalog logo/image URL | "" | URL string |
 | `browser.footerLinks` | Custom footer links | `[]` | Array of `{label, url}` objects |
 | `browser.extraEnv` | Extra environment variables for the browser container, e.g. stac-browser `SB_*` config options not covered above (such as `SB_itemsPerPage`) | `[]` | Array of `{name, value}` objects |
+| `browser.settings.extraVolumes` | Additional volumes for the browser pod, e.g. writable `emptyDir`s when using `readOnlyRootFilesystem` | `[]` | Array of Kubernetes volumes |
+| `browser.settings.extraVolumeMounts` | Additional volume mounts for the browser container | `[]` | Array of Kubernetes volume mounts |
 
 Example:
 
@@ -424,6 +454,8 @@ browser:
     - label: "Docs"
       url: "https://docs.example.com/"
 ```
+
+`browser.settings.extraVolumes` and `extraVolumeMounts` take the same form. The browser entrypoint also writes its nginx config and runtime config at start, so it needs further writable paths. Check the image before enabling `readOnlyRootFilesystem` there.
 
 ## Deployment Architecture
 
@@ -449,6 +481,8 @@ All services include health check endpoints with automatic liveness probes:
 | STAC API | `/stac/_mgmt/ping` | HTTP 200, no auth required |
 | Raster API | `/raster/healthz` | HTTP 200, no auth required |
 | Vector API | `/vector/healthz` | HTTP 200, no auth required |
+| STAC Browser | browser path prefix, e.g. `/browser/` | HTTP 200 |
+| Doc server | `/` | HTTP 200 |
 
 The Kubernetes deployment templates automatically configure `livenessProbe` settings for regular health checks. See the [deployment template](https://github.com/developmentseed/eoapi-k8s/blob/main/charts/eoapi/templates/services/deployment.yaml) for probe configuration details.
 

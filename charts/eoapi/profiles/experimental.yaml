@@ -1,7 +1,7 @@
 # eoAPI Experimental Profile
+# TEST FIXTURE ONLY: used by eoapi-cli and CI. Not a supported user profile.
 # All services and experimental features enabled
-# Includes: All core services + Multidim, STAC Browser, Notifications, Knative, Monitoring
-# WARNING: This profile is for development/testing. Not recommended for production.
+# Includes: All core services + Multidim, STAC Browser, Notifications, CloudEvents sink, dashboards
 #
 # Usage:
 #   helm install eoapi ./charts/eoapi -f profiles/experimental.yaml
@@ -10,46 +10,13 @@
 ######################
 # DATABASE
 ######################
-# Database configuration optimized for development
-postgresql:
-  type: "postgrescluster"
+# postgresql.type is required and not set here: choose it at install time
+# (cloudnativepg for new installs; for releases on the Crunchy operator see docs/cloudnativepg.md).
 
-postgrescluster:
-  enabled: true
-  postgresVersion: 16
-  postGISVersion: "3.4"
-  pgBouncerReplicas: 1
-  monitoring: false
-  patroni:
-    dynamicConfiguration:
-      postgresql:
-        pg_hba:
-          - "host all all 0.0.0.0/0 md5"
-        parameters:
-          shared_preload_libraries: pg_stat_statements, auto_explain
-  instances:
-    - name: eoapi
-      replicas: 1
-      dataVolumeClaimSpec:
-        accessModes:
-          - "ReadWriteOnce"
-        resources:
-          requests:
-            storage: "5Gi"
-      resources: {}
-  users:
-    - name: postgres
-      databases:
-        - eoapi
-        - postgres
-      options: "SUPERUSER"
-    - name: eoapi
-      databases:
-        - eoapi
-        - postgres
-      options: "CREATEDB CREATEROLE"
-      password:
-        type: AlphaNumeric
+# Database configuration optimized for development
+cloudnativepg:
+  storage:
+    size: 5Gi
 
 ######################
 # PGSTAC BOOTSTRAP
@@ -146,11 +113,13 @@ vector:
     path: "/vector"
   autoscaling:
     enabled: true
-    type: "cpu"
+    # Covers KEDA's Prometheus trigger and the derived request-rate query in CI
+    type: "both"
     minReplicas: 1
     maxReplicas: 3
     targets:
       cpu: 75
+      requestRate: 10
   settings:
     resources:
       requests:
@@ -240,76 +209,21 @@ eoapi-notifier:
 ######################
 # KNATIVE
 ######################
+# Knative Serving/Eventing are installed by `eoapi-cli deployment run`;
+# the sink renders only when their CRDs exist.
 knative:
-  enabled: true
-  version: "1.21"
-  initTimeout: "600s"
   cloudEventsSink:
     enabled: true
     resources: {}
 
-knative-operator:
-  tag: "v1.21.0"
-  resources: {}
-
-######################
-# MONITORING
-######################
-monitoring:
-  metricsServer:
-    enabled: true
-    apiService:
-      create: true
-
-  prometheus:
-    enabled: true
-
-  prometheusAdapter:
-    enabled: true
-
-prometheus:
-  alertmanager:
-    enabled: false
-  prometheus-pushgateway:
-    enabled: false
-  kube-state-metrics:
-    enabled: true
-  prometheus-node-exporter:
-    enabled: true
-    resources: {}
-  server:
-    service:
-      type: ClusterIP
-
 ######################
 # OBSERVABILITY
 ######################
+# Prometheus, Grafana and KEDA are installed by `eoapi-cli deployment run`
+# from the scripts/stack chart.
 observability:
-  grafana:
+  dashboards:
     enabled: true
-
-# Grafana sub-chart configuration (observability.grafana.enabled above is just the condition flag)
-grafana:
-  persistence:
-    enabled: false
-  service:
-    type: ClusterIP
-  resources:
-    limits:
-      cpu: "100m"
-      memory: "512Mi"
-    requests:
-      cpu: "50m"
-      memory: "100Mi"
-  datasources:
-    datasources.yaml:
-      apiVersion: 1
-      datasources:
-        - name: Prometheus
-          type: prometheus
-          url: "http://{{ .Release.Name }}-prometheus-server"
-          access: proxy
-          isDefault: true
 
 ######################
 # AUTOSCALING
@@ -317,12 +231,15 @@ grafana:
 autoscaling:
   enabled: true
 
+keda:
+  prometheusAddress: http://prometheus-server.eoapi.svc.cluster.local
+
 ######################
 # INGRESS
 ######################
 ingress:
   enabled: true
-  className: "nginx"
+  className: "traefik"
   host: "localhost"
   tls:
     enabled: false

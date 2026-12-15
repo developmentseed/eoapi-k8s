@@ -37,8 +37,9 @@ service:
 ingress:
   # Unified ingress configuration for both nginx and traefik
   enabled: true
-  # ingressClassName: "nginx" or "traefik"
-  className: "nginx"
+  # ingressClassName: "traefik" (default) or "nginx" (retired ingress-nginx, or Traefik's Ingress NGINX provider)
+  # Upgrading an install that uses ingress-nginx? Set className: "nginx" explicitly.
+  className: "traefik"
   # Traefik only: value for the router's `entrypoints` annotation, e.g. "websecure"
   # or "web,websecure". Empty → the annotation is omitted and the router attaches to
   # all Traefik entrypoints (Traefik's default). Note "web" is conventionally the
@@ -60,20 +61,19 @@ ingress:
 # DATABASE
 ######################
 comment_db: >
-  We use the crunchydata postgres operator/cluster charts as the k8s internal HA solution for eoapi.
-  Those charts are therefore listed as a dependency of this chart in `Chart.yaml`.
+  Set `postgresql.type: cloudnativepg` to have the chart create a CloudNativePG cluster (see `cloudnativepg` below).
+  Install the CloudNativePG operator first:
+  `helm upgrade --install cnpg cloudnative-pg --repo https://cloudnative-pg.github.io/charts --namespace cnpg-system --create-namespace`
 
-  0. make sure to install the operator first `helm install --set disable_check_for_upgrades=true pgo oci://registry.developers.crunchydata.com/crunchydata/pgo`
-  1. it will create a postgres cluster: see `postgrescluster.instances` spec below
-  2. will will also create user credentials and mount their secrets: see `postgrescluster.users` spec below
-
-  The `postgrescluster` specs below are pass-through values to configure those separate
-  charts. For more information read https://access.crunchydata.com/documentation/postgres-operator/latest
+  The Crunchy PostgreSQL Operator (`postgresql.type: postgrescluster`) is deprecated.
+  Its `postgrescluster` specs below are pass-through values to the postgrescluster chart.
+  See docs/cloudnativepg.md to migrate.
 
 # unified PostgreSQL configuration
 postgresql:
-  # Management type: "postgrescluster" (default), "external-plaintext", or "external-secret"
-  type: "postgrescluster"
+  # Required: "cloudnativepg" (new installs), "postgrescluster" (deprecated Crunchy operator),
+  # "external-plaintext", or "external-secret". Upgrading from the Crunchy operator: see docs/cloudnativepg.md
+  type: ""
 
   # Configuration for external PostgreSQL (used when type is "external-plaintext" or "external-secret")
   external:
@@ -100,9 +100,32 @@ postgresql:
         port: "port"
         database: "database"
 
+# CloudNativePG cluster created by this chart when postgresql.type is "cloudnativepg"
+# Its name is <release>-db; the operator creates the <release>-db-app secret and <release>-db-rw service.
+cloudnativepg:
+  # tag is required, also next to a digest (name:tag@digest): CloudNativePG reads the PostgreSQL major from it
+  image:
+    name: ghcr.io/cloudnative-pg/postgis
+    tag: "16-3.7-standard-bookworm"
+  # With 1 instance the chart turns off CloudNativePG's PodDisruptionBudget, so a node drain
+  # evicts the database (a short outage) instead of hanging
+  instances: 1
+  # spec.storage of the Cluster, e.g. add storageClass
+  storage:
+    size: 10Gi
+  resources: {}
+  # spec.postgresql.parameters of the Cluster, e.g. max_connections
+  parameters: {}
+  # Annotations on the Cluster; yours are merged with these.
+  # keep: helm rollback, helm uninstall and an upgrade that drops the Cluster leave it and its data
+  # in place (see docs/cloudnativepg.md). To turn it off, set it to null in your values.
+  annotations:
+    helm.sh/resource-policy: keep
+
+# Deprecated: Crunchy PostgreSQL Operator (PGO), used when postgresql.type is "postgrescluster".
 # this is declared as a dependency of eoapi in charts/eoapi/Chart.yaml
 postgrescluster:
-  enabled: true
+  enabled: false
   # The name of the postgres cluster
   # name: pgstac
   postgresVersion: 16
@@ -340,7 +363,7 @@ raster:
     enabled: true  # Control ingress specifically for raster service
     path: "/raster"  # Configurable path prefix for the raster service
   # Native titiler-pgstac Prometheus metrics (https://github.com/developmentseed/eoAPI/issues/193).
-  # Exposes GET /metrics; requires monitoring.prometheus.enabled=true to be scraped.
+  # Exposes GET /metrics; scraped by a Prometheus installed alongside the chart.
   metrics:
     enabled: false
     multiprocess: true  # sum all uvicorn workers in a scrape (drops process_*/python_* series)
@@ -350,13 +373,13 @@ raster:
       interval: 30s
       additionalLabels: {}  # match your Prometheus CR's serviceMonitorSelector
   autoscaling:
-    # NOTE: to have autoscaling working you'll need to enable monitoring
-    # see ../../../docs/autoscaling.md for more information
+    # NOTE: autoscaling renders a KEDA ScaledObject: KEDA must be installed in the cluster,
+    # and requestRate/both need Prometheus (keda.prometheusAddress). See ../../../docs/autoscaling.md
     enabled: false
     minReplicas: 1
     maxReplicas: 10
     # `type`: "cpu" || "requestRate" || "both"
-    type: "requestRate"
+    type: "cpu"
     behavior:
       scaleDown:
         stabilizationWindowSeconds: 60
@@ -365,11 +388,11 @@ raster:
     targets:
       # matches `type` value above unless `type: "both"` is selected
       cpu: 75
-      # 'm' units here represents generic milli (one-thousandth) unit instead of 'decimal'
-      # https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale-walkthrough/#quantities
-      # so when the average unit among these pods is <requestRate>/1000 then scale
-      # you can watch the actual/target in real time using `kubectl get hpa/<name>`
-      requestRate: 100000m
+      # requests/second per pod (ingress request rate divided by the replica count)
+      # watch actual/target with `kubectl get hpa <release>-<service>-hpa`
+      requestRate: 100
+    # Custom PromQL returning the service's total requests/second. Empty: derived from ingress.className
+    requestRateQuery: ""
   # Raster backend: "pgstac" reads items from the database (titiler-pgstac),
   # "stacapi" reads them through a STAC API (titiler-stacapi), e.g. via stac-auth-proxy.
   # See docs/configuration.md#raster-backend-and-storage-credentials
@@ -438,13 +461,13 @@ multidim:
     enabled: true  # Control ingress specifically for multidim service
     path: "/multidim"  # Configurable path prefix for the multidim service
   autoscaling:
-    # NOTE: to have autoscaling working you'll need to enable monitoring
-    # see ../../../docs/autoscaling.md for more information
+    # NOTE: autoscaling renders a KEDA ScaledObject: KEDA must be installed in the cluster,
+    # and requestRate/both need Prometheus (keda.prometheusAddress). See ../../../docs/autoscaling.md
     enabled: false
     minReplicas: 1
     maxReplicas: 10
     # `type`: "cpu" || "requestRate" || "both"
-    type: "requestRate"
+    type: "cpu"
     behavior:
       scaleDown:
         stabilizationWindowSeconds: 60
@@ -453,11 +476,11 @@ multidim:
     targets:
       # matches `type` value above unless `type: "both"` is selected
       cpu: 75
-      # 'm' units here represents generic milli (one-thousandth) unit instead of 'decimal'
-      # https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale-walkthrough/#quantities
-      # so when the average unit among these pods is <requestRate>/1000 then scale
-      # you can watch the actual/target in real time using `kubectl get hpa/<name>`
-      requestRate: 100000m
+      # requests/second per pod (ingress request rate divided by the replica count)
+      # watch actual/target with `kubectl get hpa <release>-<service>-hpa`
+      requestRate: 100
+    # Custom PromQL returning the service's total requests/second. Empty: derived from ingress.className
+    requestRateQuery: ""
   image:
     name: ghcr.io/developmentseed/titiler
     tag: 2.5.1
@@ -506,7 +529,7 @@ stac:
     enabled: true  # Control ingress specifically for stac service
     path: "/stac"  # Configurable path prefix for the stac service
   # Native stac-fastapi-pgstac Prometheus metrics (https://github.com/developmentseed/eoAPI/issues/193).
-  # Exposes GET /_mgmt/metrics; requires monitoring.prometheus.enabled=true to be scraped.
+  # Exposes GET /_mgmt/metrics; scraped by a Prometheus installed alongside the chart.
   metrics:
     enabled: false
     multiprocess: true  # sum all uvicorn workers in a scrape (drops process_*/python_* series)
@@ -516,13 +539,13 @@ stac:
       interval: 30s
       additionalLabels: {}  # match your Prometheus CR's serviceMonitorSelector
   autoscaling:
-    # NOTE: to have autoscaling working you'll need to enable monitoring
-    # see ../../../docs/autoscaling.md for more information
+    # NOTE: autoscaling renders a KEDA ScaledObject: KEDA must be installed in the cluster,
+    # and requestRate/both need Prometheus (keda.prometheusAddress). See ../../../docs/autoscaling.md
     enabled: false
     minReplicas: 1
     maxReplicas: 10
     # `type`: "cpu" || "requestRate" || "both"
-    type: "requestRate"
+    type: "cpu"
     behavior:
       scaleDown:
         stabilizationWindowSeconds: 60
@@ -531,11 +554,11 @@ stac:
     targets:
       # matches `type` value above unless `type: "both"` is selected
       cpu: 75
-      # 'm' units here represents generic milli (one-thousandth) unit instead of 'decimal'
-      # https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale-walkthrough/#quantities
-      # so when the average unit among these pods is <requestRate>/1000 then scale
-      # you can watch the actual/target in real time using `kubectl get hpa/<name>`
-      requestRate: 100000m
+      # requests/second per pod (ingress request rate divided by the replica count)
+      # watch actual/target with `kubectl get hpa <release>-<service>-hpa`
+      requestRate: 100
+    # Custom PromQL returning the service's total requests/second. Empty: derived from ingress.className
+    requestRateQuery: ""
   image:
     name: ghcr.io/stac-utils/stac-fastapi-pgstac
     tag: 7.4.3
@@ -650,7 +673,7 @@ vector:
     enabled: true  # Control ingress specifically for vector service
     path: "/vector"  # Configurable path prefix for the vector service
   # Native tipg Prometheus metrics (https://github.com/developmentseed/eoAPI/issues/193).
-  # Exposes GET /metrics; requires monitoring.prometheus.enabled=true to be scraped.
+  # Exposes GET /metrics; scraped by a Prometheus installed alongside the chart.
   metrics:
     enabled: false
     multiprocess: true  # sum all uvicorn workers in a scrape (drops process_*/python_* series)
@@ -660,13 +683,13 @@ vector:
       interval: 30s
       additionalLabels: {}  # match your Prometheus CR's serviceMonitorSelector
   autoscaling:
-    # NOTE: to have autoscaling working you'll need to enable monitoring
-    # see ../../../docs/autoscaling.md for more information
+    # NOTE: autoscaling renders a KEDA ScaledObject: KEDA must be installed in the cluster,
+    # and requestRate/both need Prometheus (keda.prometheusAddress). See ../../../docs/autoscaling.md
     enabled: false
     minReplicas: 1
     maxReplicas: 10
     # `type`: "cpu" || "requestRate" || "both"
-    type: "requestRate"
+    type: "cpu"
     behavior:
       scaleDown:
         stabilizationWindowSeconds: 60
@@ -675,11 +698,11 @@ vector:
     targets:
       # matches `type` value above unless `type: "both"` is selected
       cpu: 75
-      # 'm' units here represents generic milli (one-thousandth) unit instead of 'decimal'
-      # https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale-walkthrough/#quantities
-      # so when the average unit among these pods is <requestRate>/1000 then scale
-      # you can watch the actual/target in real time using `kubectl get hpa/<name>`
-      requestRate: 100000m
+      # requests/second per pod (ingress request rate divided by the replica count)
+      # watch actual/target with `kubectl get hpa <release>-<service>-hpa`
+      requestRate: 100
+    # Custom PromQL returning the service's total requests/second. Empty: derived from ingress.className
+    requestRateQuery: ""
   image:
     name: ghcr.io/developmentseed/tipg
     tag: 1.7.0
@@ -760,6 +783,8 @@ browser:
   settings:
     labels: {}
     resources: {}
+    extraVolumeMounts: []
+    extraVolumes: []
     securityContext: {}
     podSecurityContext: {}
 
@@ -772,6 +797,8 @@ docServer:
     pullPolicy: IfNotPresent
   settings:
     resources: {}
+    extraVolumeMounts: []
+    extraVolumes: []
     securityContext: {}
     podSecurityContext: {}
 
@@ -838,15 +865,10 @@ testing:
 ######################
 # KNATIVE
 ######################
-
-######################
-# KNATIVE
-######################
-# Optional Knative components for CloudEvents and serverless workloads
+# Optional CloudEvents sink for eoapi-notifier. Knative itself is not installed by
+# this chart: the sink and SinkBinding render only when the Knative Serving/Eventing
+# CRDs exist in the cluster.
 knative:
-  enabled: false
-  version: "1.21"
-  initTimeout: "600s"
   # CloudEvents sink configuration (deployed when eoapi-notifier uses CloudEvents output)
   cloudEventsSink:
     enabled: false
@@ -868,179 +890,25 @@ knative:
         helm.sh/hook: "post-install,post-upgrade"
         helm.sh/hook-weight: "30"
         helm.sh/hook-delete-policy: "before-hook-creation"
-  jobs:
-    init:
-      image:
-        name: alpine/kubectl
-        tag: "1.37.4"
-        pullPolicy: IfNotPresent
-      annotations:
-        helm.sh/hook: "post-install,post-upgrade"
-        helm.sh/hook-weight: "0"
-        helm.sh/hook-delete-policy: "before-hook-creation,hook-succeeded"
-      # Preserves this chart's historical (previously hardcoded) behavior.
-      securityContext:
-        runAsNonRoot: true
-        runAsUser: 65534
-        runAsGroup: 65534
-      podSecurityContext: {}
-
-# Knative operator sub-chart configuration
-knative-operator:
-  tag: "v1.21.0"
-  resources: {}
 
 ######################
-# MONITORING
+# KEDA
 ######################
-# Core monitoring components for metrics collection and autoscaling
-monitoring:
-  # Metrics server - essential for HPA functionality
-  metricsServer:
-    enabled: false
-    apiService:
-      create: true
-
-  # Prometheus - core metrics collection for autoscaling (subchart config: prometheus)
-  prometheus:
-    enabled: false
-
-  # Prometheus adapter - enables custom HPA metrics (subchart config: prometheus-adapter)
-  prometheusAdapter:
-    enabled: false
+# Autoscaling renders KEDA ScaledObjects; KEDA itself is installed separately.
+keda:
+  # Prometheus URL queried by requestRate/both triggers (required for those types),
+  # e.g. http://prometheus-server.monitoring.svc.cluster.local
+  prometheusAddress: ""
 
 ######################
 # OBSERVABILITY
 ######################
-# Grafana dashboards and visualization (requires monitoring.prometheus.enabled=true)
+# Prometheus, Grafana and metrics-server are not bundled.
+# Install them alongside the chart (see docs/observability.md).
 observability:
-  grafana:
-    # Only the Chart.yaml dependency condition; subchart values go in `grafana:` below.
+  # Grafana dashboards shipped as ConfigMaps for a Grafana dashboard sidecar
+  dashboards:
     enabled: false
-
-# Grafana sub-chart configuration, passed directly to the grafana subchart
-grafana:
-  persistence:
-    enabled: false
-  # fsGroup already makes the volume writable; enable only for storage that ignores it (e.g. NFS)
-  initChownData:
-    enabled: false
-  service:
-    type: LoadBalancer
-    annotations:
-      service.beta.kubernetes.io/aws-load-balancer-type: "nlb"
-      service.beta.kubernetes.io/aws-load-balancer-internal: "false"
-  resources: {}
-  sidecar:
-    dashboards:
-      enabled: true
-      label: eoapi_dashboard
-      labelValue: "1"
-  datasources:
-    datasources.yaml:
-      apiVersion: 1
-      datasources:
-        - name: Prometheus
-          type: prometheus
-          url: "http://{{ .Release.Name }}-prometheus-server"
-          access: proxy
-          isDefault: true
-
-# Metrics Server sub-chart configuration
-# These values are passed directly to the metrics-server sub-chart
-metrics-server:
-  apiService:
-    create: true
-
-# Prometheus sub-chart configuration
-# These values are passed directly to the prometheus sub-chart
-prometheus:
-  alertmanager:
-    enabled: false
-  prometheus-pushgateway:
-    enabled: false
-  kube-state-metrics:
-    enabled: true
-  prometheus-node-exporter:
-    enabled: true
-    resources: {}
-  server:
-    service:
-      type: ClusterIP  # Internal service, no external exposure by default
-  # Scrapes the stac-auth-proxy pod directly by pod label, since the vendored
-  # stac-auth-proxy subchart doesn't expose a prometheus.io/scrape annotation hook.
-  # No-op (zero matched targets) when stac-auth-proxy.enabled=false.
-  # Metrics endpoint is on by default since stac-auth-proxy v1.2.0
-  # (https://github.com/developmentseed/eoAPI/issues/193); the path is prefixed
-  # with stac-auth-proxy.env.ROOT_PATH because RemoveRootPathMiddleware strips it
-  # from incoming requests before routing. Port 8000 is the subchart's hardcoded
-  # containerPort (its own values.service.port only affects the k8s Service, not
-  # the pod) - keep this in sync if the vendored chart ever changes it.
-  extraScrapeConfigs: |
-    - job_name: stac-auth-proxy
-      metrics_path: /stac/_mgmt/metrics
-      kubernetes_sd_configs:
-        - role: pod
-      relabel_configs:
-        - source_labels: [__meta_kubernetes_pod_label_app_kubernetes_io_name]
-          action: keep
-          regex: stac-auth-proxy
-        - source_labels: [__meta_kubernetes_pod_container_port_number]
-          action: keep
-          regex: "8000"
-
-# Prometheus Adapter sub-chart configuration
-# These values are passed directly to the prometheus-adapter sub-chart.
-# rules.custom[].name.as must match eoapi.hpaRequestRateMetricName per apiServices entry.
-prometheus-adapter:
-  prometheus:
-    # URL to Prometheus server - will be auto-configured for same-release Prometheus
-    # If using external Prometheus, set this to your Prometheus URL
-    # Example: http://my-prometheus-server.monitoring.svc.cluster.local
-    url: http://eoapi-prometheus-server.eoapi.svc.cluster.local
-    port: 80
-    path: ""
-  rules:
-    default: false
-    # Custom metrics for eoapi service autoscaling
-    # Each service gets its own request rate metric for HPA scaling
-    custom:
-      # Vector service request rate metric
-      - seriesQuery: '{__name__=~"^nginx_ingress_controller_requests$",namespace!=""}'
-        seriesFilters: []
-        resources:
-          template: <<.Resource>>
-        name:
-          matches: ""
-          as: "nginx_ingress_controller_requests_rate_vector_eoapi"
-        metricsQuery: round(sum(rate(<<.Series>>{service="vector",path=~"/vector.*",<<.LabelMatchers>>}[5m])) by (<<.GroupBy>>), 0.001)
-
-      # Raster service request rate metric
-      - seriesQuery: '{__name__=~"^nginx_ingress_controller_requests$",namespace!=""}'
-        seriesFilters: []
-        resources:
-          template: <<.Resource>>
-        name:
-          matches: ""
-          as: "nginx_ingress_controller_requests_rate_raster_eoapi"
-        metricsQuery: round(sum(rate(<<.Series>>{service="raster",path=~"/raster.*",<<.LabelMatchers>>}[5m])) by (<<.GroupBy>>), 0.001)
-
-      # STAC service request rate metric
-      - seriesQuery: '{__name__=~"^nginx_ingress_controller_requests$",namespace!=""}'
-        seriesFilters: []
-        resources:
-          template: <<.Resource>>
-        name:
-          matches: ""
-          as: "nginx_ingress_controller_requests_rate_stac_eoapi"
-        metricsQuery: round(sum(rate(<<.Series>>{service="stac",path=~"/stac.*",<<.LabelMatchers>>}[5m])) by (<<.GroupBy>>), 0.001)
-
-      # Multidim service request rate metric
-      - seriesQuery: '{__name__=~"^nginx_ingress_controller_requests$",namespace!=""}'
-        seriesFilters: []
-        resources:
-          template: <<.Resource>>
-        name:
-          matches: ""
-          as: "nginx_ingress_controller_requests_rate_multidim_eoapi"
-        metricsQuery: round(sum(rate(<<.Series>>{service="multidim",path=~"/multidim.*",<<.LabelMatchers>>}[5m])) by (<<.GroupBy>>), 0.001)
+    # Labels the Grafana sidecar watches (grafana and kube-prometheus-stack default)
+    labels:
+      grafana_dashboard: "1"

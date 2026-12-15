@@ -4,6 +4,7 @@
 .venv
 charts/config.yaml
 charts/eoapi/charts/*.tgz
+scripts/stack/charts/
 config_ingress.yaml
 dist
 site

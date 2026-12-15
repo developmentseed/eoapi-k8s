@@ -1,6 +1,6 @@
 # eoAPI Production Profile
 # Production-ready deployment with autoscaling and observability
-# Includes: All core services, monitoring stack, autoscaling, and observability
+# Includes: All core services, autoscaling, and Grafana dashboards
 #
 # Usage:
 #   helm install eoapi ./charts/eoapi -f profiles/production.yaml
@@ -9,50 +9,28 @@
 # Prerequisites:
 #   - Configure ingress.host with your domain
 #   - Ensure metrics-server is available in your cluster
+#   - Install KEDA (https://keda.sh) for autoscaling: see docs/autoscaling.md
+#   - requestRate autoscaling also needs Prometheus and keda.prometheusAddress
 #   - Review and adjust resource allocations based on your workload
 
 ######################
 # DATABASE
 ######################
-# Production PostgreSQL configuration
-postgresql:
-  type: "postgrescluster"
+# postgresql.type is required and not set here: choose it at install time
+# (cloudnativepg for new installs; for releases on the Crunchy operator see docs/cloudnativepg.md).
 
-postgrescluster:
-  enabled: true
-  postgresVersion: 16
-  postGISVersion: "3.4"
-  pgBouncerReplicas: 2  # HA setup
-  monitoring: true      # Enable PostgreSQL metrics
-  instances:
-    - name: eoapi
-      replicas: 2  # High availability
-      dataVolumeClaimSpec:
-        accessModes:
-          - "ReadWriteOnce"
-        resources:
-          requests:
-            storage: "50Gi"  # Production storage
-      resources:
-        requests:
-          cpu: "2048m"
-          memory: "4096Mi"
-        limits:
-          cpu: "4096m"
-          memory: "8192Mi"
-  users:
-    - name: postgres
-      databases:
-        - eoapi
-        - postgres
-      options: "SUPERUSER"
-    - name: eoapi
-      databases:
-        - eoapi
-        - postgres
-      options: "CREATEDB CREATEROLE"
-      password:
-        type: AlphaNumeric
+# Production PostgreSQL configuration
+cloudnativepg:
+  instances: 2  # High availability
+  storage:
+    size: 50Gi  # Production storage
+  resources:
+    requests:
+      cpu: "2048m"
+      memory: "4096Mi"
+    limits:
+      cpu: "4096m"
+      memory: "8192Mi"
 
 ######################
 # PGSTAC BOOTSTRAP
@@ -77,92 +55,13 @@ pgstacBootstrap:
         memory: "4096Mi"
 
 ######################
-# MONITORING & METRICS
-######################
-# Essential for autoscaling and observability
-monitoring:
-  metricsServer:
-    enabled: true
-    apiService:
-      create: true
-
-  prometheus:
-    enabled: true
-
-  prometheusAdapter:
-    enabled: true
-
-prometheus:
-  alertmanager:
-    enabled: false  # Use Grafana alerting instead
-  prometheus-pushgateway:
-    enabled: false
-  kube-state-metrics:
-    enabled: true
-  prometheus-node-exporter:
-    enabled: true
-    resources:
-      limits:
-        cpu: "50m"
-        memory: "64Mi"
-      requests:
-        cpu: "50m"
-        memory: "64Mi"
-  server:
-    persistentVolume:
-      enabled: true
-      size: 30Gi
-    retention: "15d"
-    resources:
-      limits:
-        cpu: "1000m"
-        memory: "2048Mi"
-      requests:
-        cpu: "500m"
-        memory: "1024Mi"
-    service:
-      type: ClusterIP
-
-# Request-rate adapter rules: inherited from values.yaml prometheus-adapter.rules.custom
-prometheus-adapter:
-  resources:
-    limits:
-      cpu: "200m"
-      memory: "256Mi"
-    requests:
-      cpu: "100m"
-      memory: "128Mi"
-
-######################
 # OBSERVABILITY
 ######################
+# Prometheus, Grafana, metrics-server and KEDA are installed
+# alongside the chart (see docs/observability.md).
 observability:
-  grafana:
+  dashboards:
     enabled: true
-
-# Grafana sub-chart configuration (observability.grafana.enabled above is just the condition flag)
-grafana:
-  persistence:
-    enabled: true
-    size: 10Gi
-  service:
-    type: ClusterIP
-  resources:
-    limits:
-      cpu: "200m"
-      memory: "512Mi"
-    requests:
-      cpu: "100m"
-      memory: "128Mi"
-  datasources:
-    datasources.yaml:
-      apiVersion: 1
-      datasources:
-        - name: Prometheus
-          type: prometheus
-          url: "http://{{ .Release.Name }}-prometheus-server"
-          access: proxy
-          isDefault: true
 
 ######################
 # API SERVICES WITH AUTOSCALING
@@ -176,7 +75,7 @@ stac:
     enabled: true
     minReplicas: 2      # HA minimum
     maxReplicas: 20
-    type: "both"        # CPU and request rate
+    type: "cpu"
     behavior:
       scaleDown:
         stabilizationWindowSeconds: 300  # 5 minutes
@@ -184,7 +83,6 @@ stac:
         stabilizationWindowSeconds: 30
     targets:
       cpu: 70
-      requestRate: 50000m  # 50 req/sec per pod
   settings:
     resources:
       requests:
@@ -209,7 +107,7 @@ raster:
     enabled: true
     minReplicas: 2
     maxReplicas: 15
-    type: "both"
+    type: "cpu"
     behavior:
       scaleDown:
         stabilizationWindowSeconds: 300
@@ -217,7 +115,6 @@ raster:
         stabilizationWindowSeconds: 60
     targets:
       cpu: 60  # Lower due to resource intensity
-      requestRate: 30000m  # 30 req/sec per pod
   settings:
     resources:
       requests:
@@ -254,7 +151,7 @@ vector:
     enabled: true
     minReplicas: 2
     maxReplicas: 10
-    type: "both"
+    type: "cpu"
     behavior:
       scaleDown:
         stabilizationWindowSeconds: 240
@@ -262,7 +159,6 @@ vector:
         stabilizationWindowSeconds: 45
     targets:
       cpu: 75
-      requestRate: 75000m  # 75 req/sec per pod
   settings:
     resources:
       requests:
@@ -338,15 +234,12 @@ docServer:
 eoapi-notifier:
   enabled: false
 
-knative:
-  enabled: false
-
 ######################
 # INGRESS
 ######################
 ingress:
   enabled: true
-  className: "nginx"
+  className: "traefik"
   host: "eoapi.example.com"  # CHANGE THIS to your domain
   tls:
     enabled: true

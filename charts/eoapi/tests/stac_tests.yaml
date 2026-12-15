@@ -6,7 +6,7 @@ templates:
   - templates/services/stac/deployment.yaml
   - templates/services/stac/configmap.yaml
   - templates/services/stac/service.yaml
-  - templates/services/stac/hpa.yaml
+  - templates/services/stac/scaledobject.yaml
 tests:
   - it: "stac deployment defaults"
     set:

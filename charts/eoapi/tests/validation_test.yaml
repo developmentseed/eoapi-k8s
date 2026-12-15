@@ -1,23 +1,29 @@
 suite: validation tests
+set:
+  postgresql.type: cloudnativepg
 templates:
   - templates/core/validation.yaml
   - templates/_helpers/services.tpl
   - templates/_helpers/validation.tpl
   - templates/_helpers/database.tpl
 tests:
-  - it: passes when prometheus adapter is enabled but no request-rate autoscaling is active
+  - it: passes when all autoscaling is cpu-only without Prometheus
     set:
-      monitoring.prometheusAdapter.enabled: true
       gitSha: ABC123
+      stac.autoscaling.enabled: true
+      stac.autoscaling.type: cpu
+      raster.autoscaling.enabled: true
+      raster.autoscaling.type: cpu
     template: templates/core/validation.yaml
     asserts:
       - hasDocuments:
           count: 0
 
-  - it: passes when request-rate autoscaling is enabled and adapter rules match
+  - it: passes request-rate autoscaling with nginx and a Prometheus address
     set:
-      monitoring.prometheusAdapter.enabled: true
       gitSha: ABC123
+      ingress.className: nginx
+      keda.prometheusAddress: http://prometheus.monitoring.svc:9090
       stac.autoscaling.enabled: true
       stac.autoscaling.type: requestRate
     template: templates/core/validation.yaml
@@ -25,55 +31,97 @@ tests:
       - hasDocuments:
           count: 0
 
-  - it: passes when prometheus adapter is enabled and all autoscaling is cpu-only
+  - it: passes request-rate autoscaling with traefik and a Prometheus address
     set:
-      monitoring.prometheusAdapter.enabled: true
       gitSha: ABC123
-      stac.autoscaling.enabled: true
-      stac.autoscaling.type: cpu
+      ingress.className: traefik
+      keda.prometheusAddress: http://prometheus.monitoring.svc:9090
       raster.autoscaling.enabled: true
-      raster.autoscaling.type: cpu
-      prometheus-adapter.rules.custom: []
+      raster.autoscaling.type: both
     template: templates/core/validation.yaml
     asserts:
       - hasDocuments:
           count: 0
 
-  - it: fails when adapter rules omit a request-rate service metric name
+  - it: fails request-rate autoscaling with ingress disabled
     set:
-      monitoring.prometheusAdapter.enabled: true
       gitSha: ABC123
+      ingress.enabled: false
+      keda.prometheusAddress: http://prometheus.monitoring.svc:9090
       raster.autoscaling.enabled: true
       raster.autoscaling.type: requestRate
-      prometheus-adapter.rules.custom:
-        - seriesQuery: '{__name__=~"^nginx_ingress_controller_requests$",namespace!=""}'
-          seriesFilters: []
-          resources:
-            template: <<.Resource>>
-          name:
-            matches: ""
-            as: "nginx_ingress_controller_requests_rate_vector_eoapi"
-          metricsQuery: round(sum(rate(<<.Series>>{service="vector",path=~"/vector.*",<<.LabelMatchers>>}[5m])) by (<<.GroupBy>>), 0.001)
     template: templates/core/validation.yaml
     asserts:
       - failedTemplate:
-          errorMessage: prometheus-adapter.rules.custom must define name.as "nginx_ingress_controller_requests_rate_raster_eoapi" for request-rate HPA (service "raster"). See eoapi.hpaRequestRateMetricName in _helpers/services.tpl
+          errorMessage: 'raster.autoscaling.type "requestRate" reads ingress request metrics: enable ingress or set a custom raster.autoscaling.requestRateQuery'
 
-  - it: passes production profile with request-rate autoscaling and default adapter rules
+  - it: passes with ingress disabled when requestRateQuery is set
+    set:
+      gitSha: ABC123
+      ingress.enabled: false
+      keda.prometheusAddress: http://prometheus.monitoring.svc:9090
+      raster.autoscaling.enabled: true
+      raster.autoscaling.type: requestRate
+      raster.autoscaling.requestRateQuery: sum(rate(my_requests_total[2m]))
+    template: templates/core/validation.yaml
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: fails request-rate autoscaling without keda.prometheusAddress
+    set:
+      gitSha: ABC123
+      vector.autoscaling.enabled: true
+      vector.autoscaling.type: both
+    template: templates/core/validation.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: 'vector.autoscaling.type "both" queries Prometheus: set keda.prometheusAddress'
+
+  - it: passes production profile with request-rate autoscaling
     values:
       - ../profiles/production.yaml
     set:
       gitSha: ABC123
+      ingress.className: nginx
+      keda.prometheusAddress: http://prometheus.monitoring.svc:9090
+      stac.autoscaling.type: both
+      raster.autoscaling.type: both
+      vector.autoscaling.type: both
     template: templates/core/validation.yaml
     asserts:
       - hasDocuments:
           count: 0
 
-  - it: skips adapter metric alignment when prometheus adapter is disabled
+  - it: rejects the 0.x milli-unit requestRate string
     set:
-      monitoring.prometheusAdapter.enabled: false
-      prometheus-adapter.rules.custom: []
       gitSha: ABC123
+      keda.prometheusAddress: http://prometheus.monitoring.svc:9090
+      stac.autoscaling.enabled: true
+      stac.autoscaling.type: requestRate
+      stac.autoscaling.targets.requestRate: "100000m"
+    template: templates/core/validation.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "targets.requestRate"
+
+  - it: fails while tools removed in 1.0 are still enabled
+    set:
+      gitSha: ABC123
+      monitoring.prometheus.enabled: true
+      monitoring.metricsServer.enabled: true
+      observability.grafana.enabled: true
+      knative.enabled: true
+    template: templates/core/validation.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "monitoring.prometheus.enabled, monitoring.metricsServer.enabled, observability.grafana.enabled, knative.enabled: these tools are no longer part of the chart, and upgrading would delete them and their data. Follow docs/observability.md#migrating-from-the-bundled-stack, then remove these keys."
+
+  - it: passes when removed tools are set but disabled
+    set:
+      gitSha: ABC123
+      monitoring.prometheus.enabled: false
+      observability.grafana.enabled: false
     template: templates/core/validation.yaml
     asserts:
       - hasDocuments:

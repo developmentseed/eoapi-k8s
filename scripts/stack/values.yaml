@@ -1,0 +1,75 @@
+# Values for the eoAPI test stack (see Chart.yaml). Each top-level key is passed
+# to that subchart; the blocks also work as values for standalone releases.
+# fullnameOverride keeps service names independent of the release name.
+
+prometheus:
+  alertmanager:
+    enabled: false
+  prometheus-pushgateway:
+    enabled: false
+  kube-state-metrics:
+    enabled: true
+  prometheus-node-exporter:
+    enabled: true
+  server:
+    fullnameOverride: prometheus-server
+    service:
+      type: ClusterIP
+    resources:
+      limits:
+        cpu: "500m"
+        memory: "1Gi"
+      requests:
+        cpu: "100m"
+        memory: "256Mi"
+  # Scrapes the stac-auth-proxy pod directly by pod label (path is prefixed with
+  # stac-auth-proxy.env.ROOT_PATH; port 8000 is the subchart's containerPort).
+  # Clusters running the Prometheus Operator can use the chart's ServiceMonitor instead.
+  extraScrapeConfigs: |
+    - job_name: stac-auth-proxy
+      metrics_path: /stac/_mgmt/metrics
+      kubernetes_sd_configs:
+        - role: pod
+      relabel_configs:
+        - source_labels: [__meta_kubernetes_pod_label_app_kubernetes_io_name]
+          action: keep
+          regex: stac-auth-proxy
+        - source_labels: [__meta_kubernetes_pod_container_port_number]
+          action: keep
+          regex: "8000"
+
+# Runs the ScaledObjects the chart renders when autoscaling is enabled.
+keda: {}
+
+# Picks up the eoAPI dashboards (observability.dashboards.enabled=true) via the sidecar.
+grafana:
+  fullnameOverride: grafana
+  persistence:
+    enabled: false
+  initChownData:
+    enabled: false
+  service:
+    type: ClusterIP
+  resources:
+    limits:
+      cpu: "100m"
+      memory: "512Mi"
+    requests:
+      cpu: "50m"
+      memory: "100Mi"
+  sidecar:
+    dashboards:
+      enabled: true
+      label: grafana_dashboard
+      labelValue: "1"
+  datasources:
+    datasources.yaml:
+      apiVersion: 1
+      datasources:
+        - name: Prometheus
+          type: prometheus
+          # prometheus-server from this chart, same namespace
+          uid: prometheus  # dashboards reference this uid (kube-prometheus-stack default)
+          url: http://prometheus-server
+          access: proxy
+          isDefault: true

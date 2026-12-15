@@ -12,6 +12,7 @@ scripts/
 ├── raw/
 │   ├── ingest.sh          # Data ingestion (pure: psql/jq + a DSN, no kubectl)
 │   └── export.sh          # Data export to NDJSON (pure: psql + a DSN, no kubectl)
+├── stack/                 # Values/manifests for the test stack installed next to the chart
 ├── cluster.sh             # Cluster management (start, stop, clean, status, inspect)
 ├── deployment.sh          # Deployment operations (run, debug)
 ├── test.sh                # Test suites (schema, lint, unit, integration)
@@ -65,12 +66,26 @@ The eoAPI CLI provides a unified interface for all operations:
 # Deploy eoAPI on minikube (NGINX ingress)
 ./eoapi-cli deployment run --profile minikube
 
+# Deploy with the deprecated Crunchy operator (PGO) instead of CloudNativePG
+./eoapi-cli deployment run --profile k3d --database pgo
+
 # Deploy with custom values (alternative to --profile)
 ./eoapi-cli deployment run -f charts/eoapi/profiles/local/minikube.yaml
+
+# Values that set postgresql.type: external-* skip the operator install;
+# they must also set the notifier's existingSecret (needs yq)
+./eoapi-cli deployment run --profile k3d -f my-external-db.yaml
 
 # Debug deployment
 ./eoapi-cli deployment debug
 ```
+
+`deployment run` first installs the test stack the chart no longer bundles, from
+the `scripts/stack/` chart (Prometheus, KEDA, Grafana, Knative operator)
+as release `eoapi-stack` in the eoAPI namespace, then Knative Serving/Eventing.
+Versions live in `scripts/stack/Chart.yaml` and are updated by Renovate.
+Autoscaling also needs metrics-server: `cluster start` installs it on k3d; on
+minikube run `minikube addons enable metrics-server`.
 
 ### Testing
 ```bash

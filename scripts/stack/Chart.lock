@@ -1,0 +1,15 @@
+dependencies:
+- name: knative-operator
+  repository: https://knative.github.io/operator
+  version: v1.24.0
+- name: prometheus
+  repository: https://prometheus-community.github.io/helm-charts
+  version: 31.2.0
+- name: keda
+  repository: https://kedacore.github.io/charts
+  version: 2.21.1
+- name: grafana
+  repository: https://grafana-community.github.io/helm-charts
+  version: 15.0.0
+digest: sha256:a347081b742b66ccb099c438c9d2f1477d4a1f62a48dcbde1edad3c1743afde9
+generated: "2026-12-15T17:01:32.169882776+01:00"

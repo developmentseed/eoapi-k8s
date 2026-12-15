@@ -7,7 +7,6 @@ templates:
   - templates/services/stac/configmap.yaml
   - templates/services/doc-server.yaml
   - templates/core/cloudevents-sink.yaml
-  - templates/core/knative-init.yaml
   - templates/testing/deployment.yaml
   - templates/database/pgstacbootstrap/job.yaml
 tests:
