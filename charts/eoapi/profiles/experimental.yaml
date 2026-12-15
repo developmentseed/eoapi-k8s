@@ -113,11 +113,13 @@ vector:
     path: "/vector"
   autoscaling:
     enabled: true
-    type: "cpu"
+    # Covers KEDA's Prometheus trigger and the derived request-rate query in CI
+    type: "both"
     minReplicas: 1
     maxReplicas: 3
     targets:
       cpu: 75
+      requestRate: 10
   settings:
     resources:
       requests:
@@ -228,6 +230,9 @@ observability:
 ######################
 autoscaling:
   enabled: true
+
+keda:
+  prometheusAddress: http://prometheus-server.eoapi.svc.cluster.local
 
 ######################
 # INGRESS
