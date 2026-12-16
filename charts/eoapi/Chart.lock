@@ -13,7 +13,7 @@ dependencies:
   version: 3.14.0
 - name: prometheus
   repository: https://prometheus-community.github.io/helm-charts
-  version: 31.2.0
+  version: 31.3.0
 - name: prometheus-adapter
   repository: https://prometheus-community.github.io/helm-charts
   version: 5.4.4
@@ -23,5 +23,5 @@ dependencies:
 - name: stac-auth-proxy
   repository: oci://ghcr.io/developmentseed/stac-auth-proxy/charts
   version: 1.4.0
-digest: sha256:423e39f9fcead2badeb73da76b0d1aced5d66db30e55e90f88479d9887a71fdf
-generated: "2026-12-16T03:11:37.197127592Z"
+digest: sha256:7afd6c28fb9a8b6da2af3344239e0d3a49fefcd18b38b892837d1426affe048a
+generated: "2026-12-16T09:30:29.45868291Z"
