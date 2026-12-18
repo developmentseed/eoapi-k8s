@@ -19,9 +19,9 @@ dependencies:
   version: 5.4.4
 - name: grafana
   repository: https://grafana-community.github.io/helm-charts
-  version: 15.3.0
+  version: 15.4.1
 - name: stac-auth-proxy
   repository: oci://ghcr.io/developmentseed/stac-auth-proxy/charts
   version: 1.4.0
-digest: sha256:74261b35ed70d87a149ddbc6ce053e8476de819961da48872ec1312524b25425
-generated: "2026-12-17T13:53:22.527278809Z"
+digest: sha256:42298954b35e346b2234c01301d8721f4059c5d2b0f7904f5cd73f9df0b44454
+generated: "2026-12-18T12:11:11.499873685Z"
