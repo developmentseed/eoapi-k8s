@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.18.4](https://github.com/developmentseed/eoapi-k8s/compare/v0.18.3...v0.18.4) (2026-12-20)
+
+
+### Maintenance
+
+* **deps:** updated ghcr.io/radiantearth/stac-browser docker tag to v5.2.2 ([#766](https://github.com/developmentseed/eoapi-k8s/issues/766)) ([67648c5](https://github.com/developmentseed/eoapi-k8s/commit/67648c5aa929580952763e50f847bf7984b3a393))
+* **deps:** updated ghcr.io/stac-utils/pgstac-pypgstac docker tag to v0.10.3 ([#769](https://github.com/developmentseed/eoapi-k8s/issues/769)) ([6617f62](https://github.com/developmentseed/eoapi-k8s/commit/6617f62be4ff0db0cc2a17d18eda4f66d6768298))
+* **deps:** updated helm release grafana to 15.1.0. ([#770](https://github.com/developmentseed/eoapi-k8s/issues/770)) ([7e117de](https://github.com/developmentseed/eoapi-k8s/commit/7e117de779296f4d849511efc7a529b78b23ab03))
+* **deps:** updated helm release grafana to 15.3.0. ([#773](https://github.com/developmentseed/eoapi-k8s/issues/773)) ([f6ce01b](https://github.com/developmentseed/eoapi-k8s/commit/f6ce01bdfa2a08f1d4454ab2c1972c01d241a935))
+* **deps:** updated helm release grafana to 15.4.1. ([#774](https://github.com/developmentseed/eoapi-k8s/issues/774)) ([d389c28](https://github.com/developmentseed/eoapi-k8s/commit/d389c2876386c957bc179aeb7f462178ea5bb928))
+* **deps:** updated helm release grafana to 15.5.0. ([#776](https://github.com/developmentseed/eoapi-k8s/issues/776)) ([b8007ef](https://github.com/developmentseed/eoapi-k8s/commit/b8007ef947bcc891f87ebe99086de75ba9b4fc3f))
+* **deps:** updated helm release prometheus to 31.3.0. ([#771](https://github.com/developmentseed/eoapi-k8s/issues/771)) ([9fc7792](https://github.com/developmentseed/eoapi-k8s/commit/9fc779258740843faeb95eeba18b089ed60e3be0))
+* **deps:** updated helm release prometheus to 31.3.1. ([#772](https://github.com/developmentseed/eoapi-k8s/issues/772)) ([ae36b33](https://github.com/developmentseed/eoapi-k8s/commit/ae36b33cb7c69750ddc51ac1548724880b103df4))
+* **deps:** updated helm release prometheus-adapter to 5.5.0. ([#775](https://github.com/developmentseed/eoapi-k8s/issues/775)) ([bde3b15](https://github.com/developmentseed/eoapi-k8s/commit/bde3b15afe196f3c123294ed7f101db773c2442f))
+
 ## [0.18.3](https://github.com/developmentseed/eoapi-k8s/compare/v0.18.2...v0.18.3) (2026-12-14)
 
 
