@@ -7,7 +7,7 @@ dependencies:
   version: 0.1.1
 - name: knative-operator
   repository: https://knative.github.io/operator
-  version: v1.24.0
+  version: v1.24.2
 - name: metrics-server
   repository: https://kubernetes-sigs.github.io/metrics-server/
   version: 3.14.0
@@ -23,5 +23,5 @@ dependencies:
 - name: stac-auth-proxy
   repository: oci://ghcr.io/developmentseed/stac-auth-proxy/charts
   version: 1.4.0
-digest: sha256:c3fe2ca60d03aa3fd72191a3a20d77b4a5a889382f98e0ecb653a20c728fa723
-generated: "2026-12-18T23:23:27.67968739Z"
+digest: sha256:77a6d3cf5964b1dd765dca0581e9be3a94054ee138ae4251a1b383a217412dd2
+generated: "2026-12-21T04:08:31.582881472Z"
